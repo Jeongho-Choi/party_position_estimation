@@ -1,42 +1,47 @@
 ###############################################################################
-# Jeongho Choi
+# Title: Creat Train & Test Data
+# Author: Jeongho Choi
+# Latest: Jan 6, 2026
 ################################################################################
 
 #########################################
 # 1. Set-up
 #########################################
+# Clear the workspace to avoid accidental reuse of objects from a prior run.
+# Load all packages required for data I/O, text processing, and modeling.
 rm(list=ls())
 
-library(pacman)
-
-p_load(
-  data.table,
-  quanteda,
-  tidyverse,
-  timeplyr,
-  manifestoR,
-  tm,
-  mlbench,
-  caret,
-  glmnet,
-  randomForest,
-  rpart.plot,
-  gbm,
-  tibble,
-  here,
-  rio,
-  countrycode
+  library(pacman)
+  
+  p_load(
+    data.table,
+    quanteda,
+    tidyverse,
+    timeplyr,
+    manifestoR,
+    tm,
+    mlbench,
+    caret,
+    glmnet,
+    randomForest,
+    rpart.plot,
+    gbm,
+    tibble,
+    here,
+    rio,
+    countrycode
 )
 
 #########################################
 # 2. Calling the data set
 #########################################
+# Load CHES and CMP/MPDS datasets, then create a manifesto-level ID.
 
   # CHES
-    ches_combine <- readRDS(here("data_raw", "Party_Link", "Combined_CHES_EU.rds"))
+    ches_combine <- readRDS(here("source_data", "Combined_CHES_EU.rds")) 
 
   #Party_manifesto
-    manifesto_data<-import(here("data_raw", "MPDataset_MPDS2024a.csv"))
+    manifesto_data<-import(here("source_data", "MPDataset_MPDS2025a.csv")) 
     manifesto_data<-manifesto_data %>% mutate(id = paste0(party, "_", date))
     manifesto_data<-manifesto_data %>% mutate(edate=dmy(edate),
                                               electionyear = year(edate))
@@ -59,8 +64,11 @@ p_load(
 #########################################
 # 3. Combine CHES and Manifesto
 #########################################
+# Use the master party link to align CHES party IDs with manifesto IDs.
+# Resolve one-to-one matches automatically and handle ambiguous cases manually.
+# Create two variants: (1) closest-in-time CHES evaluations and (2) averaged CHES evaluations.
     
-    link <- readRDS(here("output", "master_party_link.rds"))
+    link <- readRDS(here("source_data", "master_party_link.rds"))
     
     #Main is CHES as this is the training data
     link <- link %>% 
@@ -120,53 +128,53 @@ p_load(
       ches2_mixed <- anti_join(ches2, ches2_one, by = c("id_manifesto", "id_ches"))
       
       #Among one-to-one matched cases, there is a need to handle the case where multiple ches evaluations exist in one election year.
-      ches2_one <- ches2_one %>% group_by(id_ches, electionyear) %>% mutate(check = n())
-      
-      ches2_one_multi <- ches2_one %>% filter(check>1)
-      ches2_one       <- ches2_one %>% filter(check==1)
-      
-      #1) Prioritize the evaluation that was made close to the manifesto
-      #2) average the evaluation
-      
-      #First approach
-      ches2_one_multi1 <- ches2_one_multi %>%
-        arrange(id_ches, electionyear) %>%
-        group_by(id_ches, electionyear) %>% 
-        arrange(year) %>% 
-        slice(1) %>%  # pick the earliest year for each group
-        ungroup()
-      
-      #Second approach
-      # Identify the variable range
-      eu_vars <- names(ches2_one_multi)[
-        which(names(ches2_one_multi) == "eu_position"):
-          which(names(ches2_one_multi) == "eu_russia")
-      ]
-      eu_vars2 <- setdiff(names(ches2_one_multi), c("id_ches", "electionyear", eu_vars))
-      
-      ches2_one_multi2 <- ches2_one_multi %>%
-        group_by(id_ches, electionyear) %>%
-        summarise(
-          across(
-            .cols = all_of(eu_vars),
-            .fns = ~mean(.x, na.rm = TRUE)
-          ),
-          across(
-            .cols = all_of(eu_vars2),
-            .fns  = ~ {
-              vals <- unique(na.omit(.x))
-              if (length(vals) == 1) vals else NA
-            }
-          ),
-          .groups = "drop"
-        )
-      
-      ches2_one1 <- bind_rows(ches2_one, ches2_one_multi1)
-      ches2_one2 <- bind_rows(ches2_one, ches2_one_multi2)
+        ches2_one <- ches2_one %>% group_by(id_ches, electionyear) %>% mutate(check = n())
+        
+        ches2_one_multi <- ches2_one %>% filter(check>1)
+        ches2_one       <- ches2_one %>% filter(check==1)
+        
+        #1) Prioritize the evaluation that was made close to the manifesto
+        #2) average the evaluation
+        
+        #First approach
+        ches2_one_multi1 <- ches2_one_multi %>%
+          arrange(id_ches, electionyear) %>%
+          group_by(id_ches, electionyear) %>% 
+          arrange(year) %>% 
+          slice(1) %>%  # pick the earliest year for each group
+          ungroup()
+        
+        #Second approach
+        # Identify the variable range
+        eu_vars <- names(ches2_one_multi)[
+          which(names(ches2_one_multi) == "eu_position"):
+            which(names(ches2_one_multi) == "eu_russia")
+        ]
+        eu_vars2 <- setdiff(names(ches2_one_multi), c("id_ches", "electionyear", eu_vars))
+        
+        ches2_one_multi2 <- ches2_one_multi %>%
+          group_by(id_ches, electionyear) %>%
+          summarise(
+            across(
+              .cols = all_of(eu_vars),
+              .fns = ~mean(.x, na.rm = TRUE)
+            ),
+            across(
+              .cols = all_of(eu_vars2),
+              .fns  = ~ {
+                vals <- unique(na.omit(.x))
+                if (length(vals) == 1) vals else NA
+              }
+            ),
+            .groups = "drop"
+          )
+        
+        ches2_one1 <- bind_rows(ches2_one, ches2_one_multi1)
+        ches2_one2 <- bind_rows(ches2_one, ches2_one_multi2)
       
       #Address ches that are linked to multiple manifesto id since they follow different party identification rule
       check <- ches2_mixed %>% group_by(id_manifesto, id_ches) %>% summarise(freq = n(), .groups = "drop") %>% distinct()
-      
+      unique(check$id_ches)
       #Manually check which a pair of cmp and ches id correct
       # https://visuals.manifesto-project.wzb.eu/mpdb-shiny/cmp_dashboard_dataset/#
       
@@ -183,77 +191,77 @@ p_load(
         #Croatia (3104): 81410 (1992-1999)/ 81042 (2003)
         #Luxembourg (3802): 23112 (1984, 1989)/ 23113 (1994 - 2013)
         
-      ches2_mixed2 <- ches2_mixed %>% mutate(id_manifesto = case_when(
-        #Greece Syriza
-        id_ches == 403 & electionyear <=2000 ~ 34211,
-        id_ches == 403 & electionyear > 2000 & electionyear <=2009 ~ 34020,
-        id_ches == 403 & electionyear > 2009 ~ 34212,
-        
-        #Italy (842)
-        id_ches ==842 & id_manifesto %in% c(32640,32903,32952) ~ NA,
-        
-        #Italy (849)
-        id_ches ==849 & id_manifesto %in% c(32055,32090) ~ NA,
-        
-        #Bulgaria (2003): 80228 (1991-1994) / 80229 (1997)/  80221 (2001-2017)
-        id_ches == 2003 & electionyear <=1994 ~ 80228,
-        id_ches == 2003 & electionyear > 1994 & electionyear <=1997 ~ 80229,
-        id_ches == 2003 & electionyear > 1997 ~ 80221,
-        
-        #Bulgaria (2104): 82529 (1990)/ 82523 (1992-2018)
-        id_ches == 2104 & electionyear <=1990 ~ 82529,
-        id_ches == 2104 & electionyear > 1990 ~ 82523,
-        
-        #Lithuania (2506): 88620 (1996-2004)/ 88621 (2008-2020)
-        id_ches == 2506 & electionyear <=2004 ~ 88620,
-        id_ches == 2506 & electionyear > 2004 ~ 88621,
-        
-        #Lithuania (2515): 88041 (2004)/ 88460 (2008-2016)
-        id_ches == 2515 & electionyear <=2004 ~ 88041,
-        id_ches == 2515 & electionyear > 2004 ~ 88460,
-        
-        #Slovenia (2902): 97320 (1990-2000)/ 97330 (2004-2018)
-        id_ches == 2902 & electionyear <=2000 ~ 97320,
-        id_ches == 2902 & electionyear > 2000 ~ 97330,
-        
-        #Slovenia (2903): 97321 (1996-2000)/ 97322 (2004-2018)
-        id_ches == 2903 & electionyear <=2000 ~ 97321,
-        id_ches == 2903 & electionyear > 2000 ~ 97322,
-        
-        #Croatia (3104): 81410 (1992-1999)/ 81042 (2003)
-        id_ches == 3104 & electionyear <=1999 ~ 81410,
-        id_ches == 3104 & electionyear > 1999 ~ 81042,
-        
-        #Luxembourg (3802): 23112 (1984, 1989)/ 23113 (1994 - 2013)
-        id_ches == 3802 & electionyear <=1989 ~ 23112,
-        id_ches == 3802 & electionyear > 1989 ~ 23113,
-        
-        TRUE ~ id_manifesto
-      )) %>% 
-        distinct() %>% 
-        filter(!is.na(id_manifesto))
+        ches2_mixed2 <- ches2_mixed %>% mutate(id_manifesto = case_when(
+          #Greece Syriza
+          id_ches == 403 & electionyear <=2000 ~ 34211,
+          id_ches == 403 & electionyear > 2000 & electionyear <=2009 ~ 34020,
+          id_ches == 403 & electionyear > 2009 ~ 34212,
+          
+          #Italy (842)
+          id_ches ==842 & id_manifesto %in% c(32640,32903,32952) ~ NA,
+          
+          #Italy (849)
+          id_ches ==849 & id_manifesto %in% c(32055,32090) ~ NA,
+          
+          #Bulgaria (2003): 80228 (1991-1994) / 80229 (1997)/  80221 (2001-2017)
+          id_ches == 2003 & electionyear <=1994 ~ 80228,
+          id_ches == 2003 & electionyear > 1994 & electionyear <=1997 ~ 80229,
+          id_ches == 2003 & electionyear > 1997 ~ 80221,
+          
+          #Bulgaria (2104): 82529 (1990)/ 82523 (1992-2018)
+          id_ches == 2104 & electionyear <=1990 ~ 82529,
+          id_ches == 2104 & electionyear > 1990 ~ 82523,
+          
+          #Lithuania (2506): 88620 (1996-2004)/ 88621 (2008-2020)
+          id_ches == 2506 & electionyear <=2004 ~ 88620,
+          id_ches == 2506 & electionyear > 2004 ~ 88621,
+          
+          #Lithuania (2515): 88041 (2004)/ 88460 (2008-2016)
+          id_ches == 2515 & electionyear <=2004 ~ 88041,
+          id_ches == 2515 & electionyear > 2004 ~ 88460,
+          
+          #Slovenia (2902): 97320 (1990-2000)/ 97330 (2004-2018)
+          id_ches == 2902 & electionyear <=2000 ~ 97320,
+          id_ches == 2902 & electionyear > 2000 ~ 97330,
+          
+          #Slovenia (2903): 97321 (1996-2000)/ 97322 (2004-2018)
+          id_ches == 2903 & electionyear <=2000 ~ 97321,
+          id_ches == 2903 & electionyear > 2000 ~ 97322,
+          
+          #Croatia (3104): 81410 (1992-1999)/ 81042 (2003)
+          id_ches == 3104 & electionyear <=1999 ~ 81410,
+          id_ches == 3104 & electionyear > 1999 ~ 81042,
+          
+          #Luxembourg (3802): 23112 (1984, 1989)/ 23113 (1994 - 2013)
+          id_ches == 3802 & electionyear <=1989 ~ 23112,
+          id_ches == 3802 & electionyear > 1989 ~ 23113,
+          
+          TRUE ~ id_manifesto
+        )) %>% 
+          distinct() %>% 
+          filter(!is.na(id_manifesto))
       
       #Second one cmp with multiple ches
-      check <- ches2_mixed2 %>% group_by(id_manifesto, electionyear) %>% 
-        summarise(id_ches = paste0(unique(id_ches), collapse = "|"), .groups = "drop") %>% distinct()
-      
-      drop_rows <- check %>%
-        filter(grepl("\\|", id_ches))
-      
-      drop_rows <- drop_rows %>%
-        separate_rows(id_ches, sep = "\\|") %>% 
-        mutate(id_ches = case_when(
-          id_manifesto == 31421 ~ "622",
-          id_manifesto == 32230 ~ "850",
-          TRUE ~ id_ches
-        )) %>% mutate(id_ches = as.numeric(id_ches)) %>% distinct()
-      
-      ches2_mixed3 <- ches2_mixed2 %>%
-        anti_join(drop_rows, by = c("id_manifesto", "electionyear", "id_ches"))
+        check <- ches2_mixed2 %>% group_by(id_manifesto, electionyear) %>% 
+          summarise(id_ches = paste0(unique(id_ches), collapse = "|"), .groups = "drop") %>% distinct()
+        
+        drop_rows <- check %>%
+          filter(grepl("\\|", id_ches))
+        
+        drop_rows <- drop_rows %>%
+          separate_rows(id_ches, sep = "\\|") %>% 
+          mutate(id_ches = case_when(
+            id_manifesto == 31421 ~ "622",
+            id_manifesto == 32230 ~ "850",
+            TRUE ~ id_ches
+          )) %>% mutate(id_ches = as.numeric(id_ches)) %>% distinct()
+        
+        ches2_mixed3 <- ches2_mixed2 %>%
+          anti_join(drop_rows, by = c("id_manifesto", "electionyear", "id_ches"))
       
       #Finally, combine them
-      ches2_final1 <- bind_rows(ches2_one1, ches2_mixed3)
-      ches2_final2 <- bind_rows(ches2_one2, ches2_mixed3)
+        ches2_final1 <- bind_rows(ches2_one1, ches2_mixed3)
+        ches2_final2 <- bind_rows(ches2_one2, ches2_mixed3)
     
     #Last check one-to-one
     #One close to election
@@ -274,6 +282,10 @@ p_load(
 #########################################
 # 4. Create Train & Test data
 #########################################
+# Define CHES targets and build train/test sets by country and language.
+# For each country: download manifesto texts, group by manifesto ID, and build DTM features.
+# For each target and language: rows with CHES targets become training data; missing targets become test data.
+# Save outputs and a summary CSV of train/test counts by country, target, and language.
   #Create a vector of target_ches
   target_ches <- names(ches_combine)[
     which(names(ches_combine) == "eu_position"):
@@ -282,7 +294,7 @@ p_load(
   target_ches <- setdiff(target_ches, c("mip_one", "mip_two", "mip_three", "chesversion", "seatperc"))
   
   #Party manifesto corpus
-  mp_setapikey(here("code", "manifesto_apikey.txt"))
+  mp_setapikey(here("source_data", "manifesto_apikey.txt"))
   
   ches_country <- unique(match_close$country_std)  
   ches_country <- setdiff(ches_country, c("Malta")) #Malta has no manifesto
