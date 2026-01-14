@@ -295,6 +295,8 @@ rm(list=ls())
   
   #Party manifesto corpus
   mp_setapikey(here("source_data", "manifesto_apikey.txt"))
+  cache_dir <- here("rm", "cache_manifesto")     # where we store cached corpora by country
+  dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE) # create cache dir once if missing
   
   ches_country <- unique(match_close$country_std)  
   ches_country <- setdiff(ches_country, c("Malta")) #Malta has no manifesto
@@ -319,35 +321,44 @@ rm(list=ls())
   #Creat train and test data for each configulation
   diff_data <-c("match_close", "match_avg")
   
+  prob_train_all_list <- list() # collect per-dataset summaries for a single overall summary
+
   for (dataset_name in diff_data){
     dataset1 <- get(dataset_name)
     
     #Set the summary of match rate
-    prob_train <- data.frame()
-
+    prob_train_list <- list() # collect rows in a list for faster binding at the end
+  
+    #Clean the manifesto corpus
     for (i in ches_country) {
       cat(dataset_name, "Working on:", i, "\n")
       target_country <- i
       dir.create(here("rm", dataset_name, target_country, "Test_Train"), recursive = TRUE, showWarnings = FALSE)
       
-      available_manifesto <- mp_availability(countryname == target_country)
-      quanteda_corpus <- mp_corpus(available_manifesto) %>%
-        as.data.frame(with.meta = TRUE) %>%
-        quanteda::corpus(docid_field = "manifesto_id", unique_docnames = FALSE)
-      
-      annotations_logical <- as.logical(docvars(quanteda_corpus)$annotations)
-      
-      #Collect all annotated or unannotated text
-      combined <- if (any(!annotations_logical)) {
-        annotated <- corpus_subset(quanteda_corpus, annotations == TRUE)
-        unannotated <- corpus_subset(quanteda_corpus, annotations == FALSE) %>%
-          corpus_segment(pattern = ".", valuetype = "fixed", pattern_position = "after", extract_pattern = FALSE)
-        c(annotated, unannotated)
+      cache_file <- file.path(cache_dir, paste0("combined_", target_country, ".rds")) # cache path per country
+      if (file.exists(cache_file)) { # reuse cached corpus to avoid repeated API calls
+        combined <- readRDS(cache_file) # load cached combined corpus
       } else {
-        corpus_subset(quanteda_corpus, annotations == TRUE)
+        available_manifesto <- mp_availability(countryname == target_country) # list available manifestos
+        quanteda_corpus <- mp_corpus(available_manifesto) %>% # download corpus once per country
+          as.data.frame(with.meta = TRUE) %>% # keep metadata for later joins
+          quanteda::corpus(docid_field = "manifesto_id", unique_docnames = FALSE) # build quanteda corpus
+        
+        annotations_logical <- as.logical(docvars(quanteda_corpus)$annotations) # track annotated status
+        
+        #Collect all annotated or unannotated text
+        combined <- if (any(!annotations_logical)) { # if there are unannotated docs, split them
+          annotated <- corpus_subset(quanteda_corpus, annotations == TRUE) # keep annotated docs
+          unannotated <- corpus_subset(quanteda_corpus, annotations == FALSE) %>% # take unannotated docs
+            corpus_segment(pattern = ".", valuetype = "fixed", pattern_position = "after", extract_pattern = FALSE) # segment to sentences
+          c(annotated, unannotated) # merge both sets
+        } else {
+          corpus_subset(quanteda_corpus, annotations == TRUE) # keep annotated docs only
+        }
+        
+        combined <- corpus_group(combined, groups = id, concatenator = " ") # group by manifesto id
+        saveRDS(combined, cache_file) # cache for reuse in other dataset variants
       }
-      
-      combined <- corpus_group(combined, groups = id, concatenator = " ")
       
       manifesto_meta <- docvars(combined) %>%
         left_join(dataset1 %>% dplyr::select(-date, -party), by = "id", relationship = "one-to-one")
@@ -385,42 +396,66 @@ rm(list=ls())
           }
         }
         
-        if (can_use_stopwords && !is.null(stopword_list)) {
-          tokens_clean <- combined %>%
-            corpus_subset(language == lang) %>%
-            tokens(what = "word", remove_punct = TRUE, remove_symbols = TRUE,
-                   remove_numbers = TRUE, remove_url = TRUE, remove_separators = TRUE) %>%
-            tokens_select(pattern = stopword_list, selection = "remove")
-          
-          dfm_clean <- dfm(tokens_clean, tolower = TRUE, verbose = FALSE) %>%
-            dfm_wordstem()
-          
-          doc_term_matrices[[lang]] <- dfm_clean
+          if (can_use_stopwords && !is.null(stopword_list)) {
+            # Tokenize and clean text for this language, then remove stopwords.
+            tokens_clean <- combined %>%
+              corpus_subset(language == lang) %>%
+              tokens(what = "word", remove_punct = TRUE, remove_symbols = TRUE,
+                     remove_numbers = TRUE, remove_url = TRUE, remove_separators = TRUE) %>%
+              tokens_select(pattern = stopword_list, selection = "remove")
+            
+            # Build DFM with counts, then convert to TF-IDF weights.
+            dfm_clean <- dfm(tokens_clean, tolower = TRUE, verbose = FALSE) %>%
+              dfm_wordstem()
+            
+            dfm_tfidf <- dfm_tfidf(dfm_clean) # TF-IDF weights for an alternative representation
+            
+            # Store both count and TF-IDF versions for reuse in later loops.
+            doc_term_matrices[[lang]] <- list(
+              count = dfm_clean, # raw counts
+              tfidf = dfm_tfidf  # TF-IDF weights
+            )
         } else {
           print(paste0("Skipping language due to unsupported stopwords: ", lang))
         }
       }
+      #Icelandic language would be skipped due to the absence of stopword list
+      #NA appear one time as the language for one party manifesto in Italy appear NA
 
-      #Creat a train and test data
+      #Create a train and test data
       for (target_ches_i in target_ches) {
         final_data <- manifesto_meta %>%
           rename(ches_target = !!sym(target_ches_i), target_doc_id = id)
         
         for (lang in names(doc_term_matrices)) {
+          # Limit to the current language; skip if no documents.
           data_subset <- final_data %>% filter(language == lang)
           if (nrow(data_subset) == 0) next
           
-          your_dtm <- as.matrix(doc_term_matrices[[lang]])
-          dtm_id <- rownames(your_dtm)
+          # Pull count/TF-IDF matrices for the current language.
+          dtm_bundle <- doc_term_matrices[[lang]]
+          dtm_count <- as.matrix(dtm_bundle$count)
+          dtm_tfidf <- as.matrix(dtm_bundle$tfidf)
+          dtm_id <- rownames(dtm_count) #For arrange later
           
+          # Keep only manifesto IDs that exist in the DTM rows.
+          data_subset <- data_subset %>% filter(target_doc_id %in% dtm_id)
+          if (nrow(data_subset) == 0) next
+          
+          # Align targets to DTM row order for safe binding.
           target_value <- data_subset %>%
             dplyr::select(target_doc_id, ches_target) %>%
             arrange(match(target_doc_id, dtm_id))
           
-          #combine dtm and ches_evaluation
-          your_dtm <- cbind(target_value$ches_target, your_dtm)
+          # Subset DTM rows to the aligned manifesto order.
+          dtm_count <- dtm_count[target_value$target_doc_id, , drop = FALSE]
+          dtm_tfidf <- dtm_tfidf[target_value$target_doc_id, , drop = FALSE]
+          
+          #combine dtm and ches_evaluation (count)
+          your_dtm <- cbind(target_value$ches_target, dtm_count)
           colnames(your_dtm)[1] <- "ches_target"
           
+          # Split into train/test based on whether ches_target is missing.
           train_data <- your_dtm[complete.cases(your_dtm), ]
           #if train_data has only 1 observation, it is no longer matrix.
           if (is.null(nrow(train_data))){
@@ -433,6 +468,7 @@ rm(list=ls())
             test_data <-as.matrix(t(test_data))
           }
           
+          # Save count-based train/test matrices.
           if (is_valid_data(train_data) && is_valid_data(test_data)) {
             test_data <- rbind(train_data, test_data)
             test_data <- test_data[!complete.cases(test_data), ]
@@ -442,21 +478,60 @@ rm(list=ls())
             saveRDS(test_data, here("rm", dataset_name, target_country, "Test_Train",
                                     paste0(target_country, "_test_data_", target_ches_i, "_", lang, ".rds")))
           }
+
+          # TF-IDF version (same splits, different feature weights)
+          your_dtm_tfidf <- cbind(target_value$ches_target, dtm_tfidf)
+          colnames(your_dtm_tfidf)[1] <- "ches_target"
           
-          prob_train <- rbind(prob_train, data.frame(
-            country = i,
-            language = lang,
-            target_ches = target_ches_i,
-            train_number = sum(!is.na(data_subset$ches_target)),
-            test_number  = sum(is.na(data_subset$ches_target)),
-            prob_value = sum(!is.na(data_subset$ches_target)) / nrow(data_subset),
-            corres_train = file.path("rm", dataset_name, target_country, "Test_Train",
-                                     paste0(target_country, "_train_data_", target_ches_i, "_", lang, ".rds")),
-            corres_test = file.path("rm", dataset_name, target_country, "Test_Train",
-                                    paste0(target_country, "_test_data_", target_ches_i, "_", lang, ".rds"))
-          ))
+          # Split TF-IDF matrices into train/test using the same missingness rule.
+          train_data_tfidf <- your_dtm_tfidf[complete.cases(your_dtm_tfidf), ]
+          if (is.null(nrow(train_data_tfidf))){
+            train_data_tfidf <- as.matrix(t(train_data_tfidf))
+          }
+          
+          test_data_tfidf <- your_dtm_tfidf[!complete.cases(your_dtm_tfidf), ]
+          if (is.null(nrow(test_data_tfidf))){
+            test_data_tfidf <- as.matrix(t(test_data_tfidf))
+          }
+          
+          # Save TF-IDF train/test matrices.
+          if (is_valid_data(train_data_tfidf) && is_valid_data(test_data_tfidf)) {
+            test_data_tfidf <- rbind(train_data_tfidf, test_data_tfidf)
+            test_data_tfidf <- test_data_tfidf[!complete.cases(test_data_tfidf), ]
+            
+            saveRDS(train_data_tfidf, here("rm", dataset_name, target_country, "Test_Train",
+                                           paste0(target_country, "_train_data_", target_ches_i, "_", lang, "_tfidf.rds")))
+            saveRDS(test_data_tfidf, here("rm", dataset_name, target_country, "Test_Train",
+                                          paste0(target_country, "_test_data_", target_ches_i, "_", lang, "_tfidf.rds")))
+          }
+          
+          # Record coverage based on successfully saved count data.
+          saved_count <- is_valid_data(train_data) && is_valid_data(test_data)
+          train_number <- if (saved_count) nrow(train_data) else 0
+          test_number <- if (saved_count) nrow(test_data) else 0
+          prob_value <- if (saved_count) train_number / (train_number + test_number) else NA_real_
+          
+          prob_train_list[[length(prob_train_list) + 1]] <- data.frame( # store one summary row
+            country = i, # country identifier
+            language = lang, # language identifier
+            target_ches = target_ches_i, # CHES target variable
+            train_number = train_number, # count of training rows saved
+            test_number  = test_number, # count of test rows saved
+            prob_value = prob_value, # train share from saved data
+            dataset = dataset_name
+          )
         }
       }
     }
-    write.csv(prob_train, here("rm", dataset_name,"train_test_summary.csv"), row.names = FALSE)
+    prob_train <- bind_rows(prob_train_list) # bind list into a data.frame once
+    prob_train_all_list[[dataset_name]] <- prob_train # store per-dataset summary
   }
+  
+  # Overall summary by language and issue (target_ches), across datasets
+  prob_train_all <- bind_rows(prob_train_all_list) # combine all datasets once
+  write.csv(prob_train_all,
+            here("rm", "train_test_coverage.csv"), # overall summary output
+            row.names = FALSE)
+  
+  #The final output have 0 for both training and test datasets for pairs. In those cases, traning and test data are not created for that
+  #Thus, they should be excluded when calculating the mean number of datasets since they are not used for model training

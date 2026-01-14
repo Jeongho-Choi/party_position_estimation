@@ -7,7 +7,6 @@ library(dplyr)
 library(here)
 
 rm(list=ls())
-dir <-getwd()
 
 if(!file.exists(here("rm"))){unzip("rm.zip", exdir = "rm")}
 source(here("findCorrelation_JH.R"))
@@ -57,7 +56,7 @@ for (type in types){
   performance <-data.frame()
   
   #Set the type
-  all_data<-import(paste0(dir, "/rm/", type, "/train_test_summary.csv"))
+  all_data<-import(here("rm/", type, "/train_test_summary.csv"))
   # Save a per-file training size snapshot before any filtering
   dir.create(here("rm", type), recursive = TRUE, showWarnings = FALSE)
   train_count_summary <- all_data %>%
