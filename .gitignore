@@ -8,3 +8,19 @@ fastText/
 /source_data
 /old
 .DS_Store
+
+# Data and outputs
+/source_data/
+/old/
+/rm/
+*.csv
+*.rds
+*.zip
+*.npz
+*.bin
+
+# Python env
+.venv/
+venv/
+__pycache__/
+*.pyc
