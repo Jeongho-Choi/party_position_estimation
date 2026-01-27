@@ -5,3 +5,6 @@
 /rm
 *.zip
 fastText/
+/source_data
+/old
+.DS_Store
