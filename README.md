@@ -135,6 +135,13 @@ All scale-sensitive models run inside `StandardScaler` pipelines (fit per CV fol
 
 Feature generation (Stage 1) and the Stage-2 comparison run on Argon (SGE): `qsub argon_job/run_*.job` (BERT jobs need the GPU queue; see CLAUDE.md §8 for resources).
 
+**Argon locale note:** macOS Terminal sends `LC_CTYPE="UTF-8"` over SSH, which is not a valid Linux locale — SGE's perl-based submission verifier then rejects every `qsub` with `JSV stderr: perl: warning: Setting locale failed`. Fix once per session (or add to Argon's `~/.bashrc`):
+
+``` bash
+export LC_ALL=en_US.UTF-8
+export LANG=en_US.UTF-8
+```
+
 ## Required inputs (`source_data/`)
 
 -   `MPDataset_MPDS2025a.csv` — CMP manifesto dataset

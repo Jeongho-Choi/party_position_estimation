@@ -335,6 +335,12 @@ python code/predict_models.py
 ```
 
 ### Argon (SGE) jobs
+- BEFORE any qsub (once per SSH session, or put in Argon's ~/.bashrc):
+  `export LC_ALL=en_US.UTF-8; export LANG=en_US.UTF-8`
+  (macOS sends LC_CTYPE="UTF-8" over SSH — invalid on Linux, and the perl
+  JSV then rejects every submission with "Setting locale failed".)
+- Jobs cd to `${PPE_ROOT:-$HOME/party_position_estimation}`; override with
+  `qsub -v PPE_ROOT=/path ...` if the cluster clone lives elsewhere.
 - CPU:
   - `qsub argon_job/run_bow.job`
   - `qsub argon_job/run_fasttext.job`
