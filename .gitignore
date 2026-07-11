@@ -1,17 +1,17 @@
+# R session files
 .Rproj.user
 .Rhistory
 .RData
 .Ruserdata
-/rm
-*.zip
-fastText/
-/source_data
-/old
-.DS_Store
 
-# Data and outputs
+# Python env / bytecode
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Data and generated outputs (regenerable; too large for git)
 /source_data/
-/old/
 /rm/
 *.csv
 *.rds
@@ -19,8 +19,5 @@ fastText/
 *.npz
 *.bin
 
-# Python env
-.venv/
-venv/
-__pycache__/
-*.pyc
+# OS junk
+.DS_Store

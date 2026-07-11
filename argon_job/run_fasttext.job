@@ -3,7 +3,6 @@
 #$ -N fasttext_embed
 #$ -j y
 #$ -pe smp 4
-#$ -l mem_free=64G
 #$ -M jchoi34@uiowa.edu
 #$ -m ea
 

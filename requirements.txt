@@ -11,3 +11,7 @@ pyarrow
 fasttext
 certifi
 tqdm
+gdown
+torch
+transformers
+xgboost
