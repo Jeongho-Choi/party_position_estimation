@@ -125,8 +125,12 @@ def main() -> None:
         for split_mode in split_modes:
             log(f"  split_mode={split_mode}")
             if split_mode == "country":
-                group_values = dataset1["country_std"].dropna().unique().tolist()
-                group_col = "country_std"
+                # countryname (CMP side) exists for EVERY manifesto; the old
+                # country_std came from the CHES join and was NaN on unlabeled
+                # docs, which silently excluded most test documents from
+                # country-mode groups.
+                group_values = dataset1["countryname"].dropna().unique().tolist()
+                group_col = "countryname"
             else:
                 group_values = dataset1["language"].dropna().unique().tolist()
                 group_col = "language"
@@ -229,7 +233,7 @@ def main() -> None:
                         total_number = train_number + test_number
                         prob_value = train_number / total_number if total_number > 0 else np.nan
 
-                        for bow_method in ("count", "tfidf"):
+                        for bow_method in ("count", "relfreq", "tfidf"):
                             prob_train_rows.append(
                                 {
                                     "feature_type": "bow",
@@ -262,6 +266,39 @@ def main() -> None:
                         if X_test.shape[0] > 0:
                             save_dense_csv(
                                 test_prefix, X_test, y[test_mask], doc_ids[test_mask], feature_names
+                            )
+                            total_saved += 1
+
+                        # relfreq: counts normalized by document token total
+                        # (row sums of the FULL dtm, incl. terms outside the
+                        # per-target vocabulary — the denominator is document
+                        # length, not vocabulary-restricted mass).
+                        # Isolates length correction from IDF weighting:
+                        # count -> relfreq = length effect, relfreq -> tfidf =
+                        # IDF effect (tfidf's L2 norm already removes length).
+                        doc_lengths = np.asarray(dtm_all.sum(axis=1)).ravel()
+                        doc_lengths[doc_lengths == 0] = 1.0
+                        inv_len = sp.diags(1.0 / doc_lengths)
+                        dtm_relfreq = (inv_len @ dtm_target).tocsr()
+
+                        train_prefix_rf = dataset_dir / f"train_data_{target}_{lang}_relfreq"
+                        test_prefix_rf = dataset_dir / f"test_data_{target}_{lang}_relfreq"
+
+                        save_dense_csv(
+                            train_prefix_rf,
+                            dtm_relfreq[train_mask],
+                            y[train_mask],
+                            doc_ids[train_mask],
+                            feature_names,
+                        )
+                        total_saved += 1
+                        if X_test.shape[0] > 0:
+                            save_dense_csv(
+                                test_prefix_rf,
+                                dtm_relfreq[test_mask],
+                                y[test_mask],
+                                doc_ids[test_mask],
+                                feature_names,
                             )
                             total_saved += 1
 

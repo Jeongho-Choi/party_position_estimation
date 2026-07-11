@@ -11,6 +11,23 @@ Output: source_data/cmp_match_suggestions.csv — a starting point for the hand
 review that feeds cmp_unmatched_fix_direct.xlsx (same-code-all-years cases) or
 the year-conditioned case_when block in mk_root_data.R section 4c
 (era-dependent code changes). Suggestions are candidates, NOT decisions.
+
+REVIEW POLICY (external review 2026-07-11): name similarity alone is NEVER
+sufficient. CHES assigns each evaluation to the country's most recent national
+election, so a party founded BETWEEN elections carries a pre-founding
+electionyear (e.g., Swiss BDP founded 2008 -> evaluated against the 2007
+election; Italian MDP founded 2017-02 -> electionyear 2013). Such evaluations
+are fundamentally unmatchable and must STAY unmatched — a high name_score
+there is a different party (BDP->CVP) or a coincidence (MDP->"3L Labour and
+Freedom List"). Decide per row:
+  accept_direct   same party, same code — the manifesto is genuinely theirs
+  accept_lineage  predecessor/successor code (NEOS<-LIF pattern): substantive
+                  author decision — the text is the lineage's, not the party's
+  reject          party did not exist / did not contest that election, or the
+                  match is a name coincidence
+Temporal sanity columns: candidate_manifesto_years (when the candidate code
+has manifestos) and ches_party_waves (when CHES actually surveyed this party)
+— a missing_year far before the party's first wave is a founding-date red flag.
 """
 
 from __future__ import annotations
@@ -70,6 +87,21 @@ def main() -> None:
         cmp["edate"], format="%d/%m/%Y", errors="coerce"
     ).dt.year
     cmp = cmp.dropna(subset=["electionyear"])
+
+    # Temporal-sanity lookups: all manifesto years per CMP code, and all CHES
+    # survey waves per CHES party (a missing_year long before the party's
+    # first wave suggests the party did not exist at that election).
+    cand_years_map = {
+        p: "|".join(str(int(y)) for y in sorted(set(g)))
+        for p, g in cmp.groupby("party")["electionyear"]
+    }
+    import pyreadr
+
+    ches_stack = pyreadr.read_r(str(SOURCE / "ches_stack.rds"))[None]
+    waves_map = {
+        p: "|".join(str(int(y)) for y in sorted(set(g.dropna())))
+        for p, g in ches_stack.groupby("party_id")["year"]
+    }
 
     # Which manifestos have usable text (labels without text are useless)?
     mc = pd.read_csv(
@@ -143,6 +175,8 @@ def main() -> None:
                     "match_basis": basis,
                     "candidate_has_text": bool(text_map.get(key, False)),
                     "candidate_linked_to_other_ches": linked.get(key, ""),
+                    "candidate_manifesto_years": cand_years_map.get(c["party"], ""),
+                    "ches_party_waves": waves_map.get(u["id_ches"], ""),
                 })
 
     out = pd.DataFrame(rows).sort_values(

@@ -7,28 +7,33 @@ This dissertation project estimates party positions by combining:
 - CMP manifesto texts
 
 Core objective:
-- Compare **feature family x model** combinations under a fair, fixed Stage-1 setup.
-- Select best candidates for later Stage-2 tuning/final prediction.
+- Stage 0: data preparation (CHES stack, CHES<->CMP party id matching via the
+  PartyFacts crosswalk + fix workflow, root data, quasi-sentences);
+  Stage 1: build text representations; Stage 2: compare **representation x
+  training-unit x model** combinations under a fair, fixed setup;
+  Stage 3: tune selected best candidates and export final predictions.
+  (Terminology since 2026-07-11: the comparison formerly called "Stage-1"
+  is now Stage 2; older changelog entries below keep the old wording.)
 
 
 ## 2) Current Ground Truth (What Is Active Now)
 
-### Stage-1 modeling script
+### Stage-2 modeling script (the comparison)
 - Active script: `code/predict_models.py`
 - Purpose: comparison/evaluation only (no final prediction export)
 
-### Stage-1 default settings
+### Stage-2 default settings
 - CV: `RepeatedKFold` = `5 folds x 5 repeats` (25 evaluations per eligible candidate)
 - Minimum training samples: `15`
 - Candidate skip rules:
   - `too_few_samples` if `n_train < 15`
   - `constant_target` if target has one unique value
 
-### Stage-1 output files (final contract)
+### Stage-2 output files (final contract)
 - `model_results_all.csv` (all candidates: evaluated + skipped)
 - `model_feature_method_summary.csv` (aggregated summary)
 
-### Coverage metric used in Stage-1
+### Coverage metric used in Stage 2
 - `train_coverage = n_train / (n_train + n_test)`
 - If test label file is missing, `n_test = 0`
 - If denominator is 0, coverage is `NaN`
@@ -36,33 +41,80 @@ Core objective:
 
 ## 3) End-to-End Workflow
 
-1. Data prep (R)
-   - `code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + TR/NO/CH/IS wave supplement)
+1. Stage 0 — data prep (R)
+   - `code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
    - `code/mk_root_data.R`
    - `code/mk_quasi_sentences.R`
-2. Feature generation (Python; each script writes to `rm/`)
+2. Stage 1 — feature generation (Python; each script writes to `rm/`)
    - `code/bow_representation.py`
    - `code/train_fasttext.py`
    - `code/train_fasttext_wiki.py`
    - `code/train_glove_wiki.py`
+   - `code/train_aligned_fasttext.py`
    - `code/train_alc_fasttext_wiki.py`
    - `code/train_alc_glove_wiki.py`
    - `code/train_xlm_roberta.py`
    - `code/train_manifestoberta.py`
-3. Stage-1 model comparison
+3. Stage-2 model comparison
    - `code/predict_models.py`
-4. Stage-2 (separate)
+4. Stage 3 (separate)
    - Tune and export final predictions only for selected top combinations
+   - Appendix candidate: end-to-end transformer fine-tuning
 
 
 ## 4) Feature Inputs (With Reasoning)
 
-### BoW (count / tfidf)
+### Representation taxonomy (design review 2026-07-11; 23 representations)
+
+```
+Axis A (representation, 23):
+  1. BoW (3)                  count / relfreq / tfidf
+  2. Static embedding (8)     fastText-CC+Wiki / fastText-Wiki / GloVe-Wiki /
+                              aligned-fastText  x  mean / tfidf
+  3. Contextual embedding (12)
+     3a. ALC (4)              alc_fasttext / alc_glove x mean / tfidf
+     3b. Transformer (8)      XLM-R-large / ManifestoBERTa x fixed/quasi x mean/cls
+Axis B (training unit):      language / country(-language cell) for all families
+                              + pooled (multilingual) for aligned-fastText, XLM-R,
+                              ManifestoBERTa — all three units run in the Stage-2 grid
+Axis C (models):             see section 6
+```
+
+Framing: family selection follows what applied (political science) researchers
+actually use; attribution strength varies by tier and is only claimed where the
+data allow it. Static-tier pairs are confounded comparisons (corpus AND
+architecture differ between distributions) and are reported as family
+comparisons. Clean single-factor comparisons: wiki_{fasttext,glove} vs
+alc_{fasttext,glove} (same base vectors; contextualization only) and
+XLM-R-large vs ManifestoBERTa (same checkpoint; CMP fine-tuning only).
+
+Paper naming vs code identifiers:
+| code key | paper name | source |
+|---|---|---|
+| fasttext | fastText-CC+Wiki | fasttext.cc official (Grave et al. 2018; CBOW-pos) |
+| wiki_fasttext | fastText-Wiki | Wirsching et al. 2025 retrain (alcembeddings.org) |
+| wiki_glove | GloVe-Wiki | Wirsching et al. 2025 (alcembeddings.org) |
+| aligned_fasttext | aligned-fastText | fasttext.cc RCSLS release (Joulin et al. 2018) |
+| alc_* | ALC (fastText/GloVe) | Wirsching et al. 2025; method Khodak et al. 2018 |
+| xlm_roberta | XLM-R-large | FacebookAI/xlm-roberta-large (frozen) |
+| manifestoberta | ManifestoBERTa | manifesto-project 56policy-topics-sentence-2024-1-1 (frozen) |
+
+End-to-end transformer fine-tuning (text -> CHES directly) is an APPENDIX
+CANDIDATE only, not part of the main pipeline (decision 2026-07-11): the main
+design is always representation -> task-2 model.
+
+### BoW (count / relfreq / tfidf)
 - Script: `code/bow_representation.py`
 - Input: tokenized manifesto text
-- Modes:
-  - `country`: vocabulary per country-language subset
-  - `language`: vocabulary per language across countries
+- Methods (a cumulative ladder):
+  - `count`: raw frequencies
+  - `relfreq`: + length normalization (count / doc token total) —
+    isolates the length effect from the IDF effect
+  - `tfidf`: + IDF weighting (sklearn default includes L2 normalization,
+    which already removes length — hence relfreq x idf would be identical)
+- Grouping (axis B): `country` and `language` vocabularies; country grouping
+  uses CMP `countryname` (present for every manifesto; the CHES-side
+  country_std is NaN on unlabeled docs)
 - Why keep:
   - Strong lexical baseline
   - High interpretability
@@ -99,6 +151,21 @@ Core objective:
 - Tradeoff:
   - More OOV sensitivity than FastText
 
+### Aligned fastText (RCSLS)
+- Script: `code/train_aligned_fasttext.py`
+- Methods: `mean`, `tfidf`
+- Dim: 300; 44 languages (32 usable here; is/mt/ga/lb/gl/hy/ka/sr not covered)
+- Why keep:
+  - Wiki fastText vectors mapped into ONE shared cross-lingual space
+  - Per-language: control arm for pooled training (aligned vs wiki_fasttext =
+    cost of the alignment transform; pooled vs per-language aligned = benefit
+    of pooling)
+  - The only static family where multilingual pooled training is possible
+    (group_mode=pooled in the Stage-2 grid)
+- Tradeoff:
+  - Distributed as .vec text only (no subword info) -> OOV dropped like GloVe;
+    embedding_coverage must be consulted (decision 2026-07: accept + measure)
+
 ### ALC FastText / ALC GloVe
 - Scripts:
   - `code/train_alc_fasttext_wiki.py`
@@ -114,12 +181,15 @@ Core objective:
 
 ### XLM-RoBERTa
 - Script: `code/train_xlm_roberta.py`
+- Model: `FacebookAI/xlm-roberta-large` (switched from base 2026-07-11:
+  ManifestoBERTa was fine-tuned FROM this checkpoint, so freezing the same
+  model isolates the pure CMP fine-tuning effect)
 - Chunking: `fixed`, `quasi`
-- Active pooling: `mean`, `cls`
-- Dim: 768
+- Active pooling: `mean`, `cls` (tfidf pooling retired — type-level IDF
+  weights are conceptually mismatched with token-level contextual vectors)
+- Dim: 1024
 - Why keep:
-  - Strong multilingual semantic representation
-  - Better context handling than static embeddings
+  - Standard multilingual encoder; shared space (group_mode=pooled possible)
 - Tradeoff:
   - High runtime/memory
   - Lower interpretability
@@ -168,21 +238,48 @@ Core objective:
 
 ## 6) Stage-1 Models and Discovery Rules
 
-### Models
-- `rf`
+### Models (10; simple -> flexible ladder, all common in political science)
+- `dummy_mean` — mean-prediction baseline; the "no information" floor
+  (skill = 1 - RMSE_model / RMSE_dummy makes candidates comparable across targets)
+- `ols` (StandardScaler + LinearRegression) — with p >> n this is the
+  minimum-norm solution; its expected failure documents why penalization is needed
 - `ridge` (StandardScaler + RidgeCV pipeline)
 - `lasso` (StandardScaler + LassoCV pipeline)
 - `elasticnet` (StandardScaler + ElasticNetCV pipeline)
-- `svr_rbf` (StandardScaler + SVR pipeline)
 - `linear_svr` (StandardScaler + LinearSVR pipeline)
+- `svr_rbf` (StandardScaler + SVR pipeline)
+- `rf`
 - `gbrt`
-- `hist_gbrt`
 - `xgboost` (requires `xgboost` package; skipped with a warning under `--models all` when missing, error only if explicitly requested)
+
+Removed 2026-07-11: `hist_gbrt` (an implementation variant of gbrt, not a
+method that appears as such in the literature; conflicted with the
+"models political scientists actually use" selection frame). Not added after
+review: kNN, PLS (rare in political science), BART (in-literature but outside
+the sklearn pipeline ecosystem — acknowledge in a footnote).
 
 Scale-sensitive models are wrapped in `StandardScaler` pipelines (fit within
 each CV training fold). Penalized linear models select alpha via their CV
 variants: a fixed `alpha=1.0` on unscaled features collapsed lasso/elasticnet
 to intercept-only models in the first Stage-1 run.
+
+### Training units (axis B)
+- `--group-modes language,country,pooled` (default: all three).
+- NB: `group_mode=country` is strictly a COUNTRY-LANGUAGE cell (BoW splits by
+  language within each country; embedding/BERT country candidates subset a
+  per-language file by country). A true whole-country multilingual unit
+  (e.g., Belgium fr+nl pooled) only makes sense for shared-space
+  representations and is covered by group_mode=pooled.
+- `group_mode=pooled`: one candidate per target, all languages concatenated;
+  only for SHARED_SPACE_FEATURES (aligned_fasttext, xlm_roberta,
+  manifestoberta); requires >=2 languages, else it duplicates language mode.
+- BoW: country/language come from its own feature files (vocabulary is
+  group-dependent).
+- Embedding/BERT: features are language-level files; country candidates are
+  built at predict time by subsetting rows via the `countryname` map from the
+  root data (document vectors are identical across groupings for frozen
+  encoders, so the country/language comparison isolates effect heterogeneity).
+- The min-15 screen naturally keeps country candidates only where estimable.
 
 ### Feature path schemas used by `predict_models.py`
 - Standard embeddings:
@@ -193,14 +290,14 @@ to intercept-only models in the first Stage-1 run.
   - `xlm_roberta`, `manifestoberta`
 - BoW:
   - `{dataset}/{group}/...`
-  - `bow_country_count`, `bow_country_tfidf`, `bow_language_count`, `bow_language_tfidf`
+  - `bow_country_count`, `bow_country_relfreq`, `bow_country_tfidf`, `bow_language_count`, `bow_language_relfreq`, `bow_language_tfidf`
 
 
 ## 7) Output Interpretation
 
 ### `model_results_all.csv`
 One row per candidate; includes:
-- identifiers (model/feature/dataset/method/chunking/group/lang/target)
+- identifiers (model/feature/dataset/method/chunking/group_mode/group/lang/target)
 - data size (`n_train_samples`, `n_test_samples`, `n_total_docs`)
 - coverage (`train_coverage`)
 - CV metrics (`rmse`, `mae`, `medianae`, `r2`; means/stds computed over
@@ -209,7 +306,7 @@ One row per candidate; includes:
 - screening flags (`eligible_for_cv`, `skip_reason`)
 
 ### `model_feature_method_summary.csv`
-Grouped by `(model, feature_type, method, chunking_mode)`:
+Grouped by `(model, feature_type, method, chunking_mode, group_mode)`:
 - `n_candidates`
 - `n_eligible_cv`
 - `cv_pass_rate`
@@ -243,6 +340,7 @@ python code/predict_models.py
   - `qsub argon_job/run_fasttext.job`
   - `qsub argon_job/run_fasttext_wiki.job`
   - `qsub argon_job/run_glove_wiki.job`
+  - `qsub argon_job/run_aligned_fasttext.job`
   - `qsub argon_job/run_alc_fasttext_wiki.job`
   - `qsub argon_job/run_alc_glove_wiki.job`
   - `qsub argon_job/run_predict_models.job`
@@ -260,7 +358,7 @@ python code/predict_models.py
 
 ### Python deps (key)
 - `pandas`, `numpy`, `scipy`, `scikit-learn`
-- `PyICU`, `stopwordsiso`, `snowballstemmer`
+- `PyICU` (BoW tokenization; stopwordsiso/snowballstemmer retired with the stop/stem BoW version)
 - `fasttext`, `gdown`, `pyreadr`
 - `torch`, `transformers`
 - `xgboost`
@@ -561,3 +659,444 @@ Important implementation updates for agent coordination.
   `source_data/` inputs + current root data, `Party Position Estimation Flow.docx`.
 - Rewrote `README.md` for the current two-stage pipeline (old one described the
   retired R/RF-only workflow). Deduplicated `.gitignore`.
+
+### 2026-07-11 (Claude, part 2) — Stage-1 design review locked in + implemented
+Full logic review of both pipeline tasks with the author; all decisions below
+are implemented in code.
+
+Representation (axis A, now 23):
+- BoW: added `relfreq` (count / doc length) between count and tfidf so the
+  length effect and the IDF effect are separable (tfidf's sklearn-default L2
+  norm bundles them). `binary` considered and rejected.
+- Static tier framing: "the pretrained families political scientists actually
+  use" — single-factor attribution is NOT claimed (CC+Wiki vs Wiki also
+  differs in architecture: CBOW-pos vs skip-gram; fastText vs GloVe also
+  differs in objective). Renamed in paper terms: fastText-CC+Wiki.
+- NEW representation: aligned-fastText (RCSLS, 44 langs, .vec only) — per-
+  language control arm for Stage-2 pooling; new script
+  `train_aligned_fasttext.py` + `run_aligned_fasttext.job`.
+- ALC tier confirmed as per-language (Wirsching et al. 2025 paper reviewed:
+  "multilanguage" = many languages, NOT one shared space). ALC recon quality
+  from that paper: fastText ~0.77, GloVe ~0.67 mean cosine.
+- Transformer: XLM-R switched base -> LARGE (ManifestoBERTa's exact source
+  checkpoint) so their gap = pure CMP fine-tuning effect. BERT tfidf pooling
+  officially retired. End-to-end fine-tuning demoted to appendix candidate.
+
+Models (axis C, now 10): removed hist_gbrt; added `dummy_mean` (explicit
+no-information baseline; enables skill scores) and `ols` (the polisci default;
+minimum-norm under p>>n, documents why penalization is needed). kNN/PLS/BART
+considered and not added (selection frame: models common in political science).
+
+Training units (axis B): country/language now apply to ALL feature families —
+embedding/BERT country candidates are built at predict time by row subsetting
+(new `--group-modes`, `group_mode` output column, `load_country_maps`).
+Root-data fix required for this: `countryname` (CMP side, present for every
+manifesto) added to manifesto_base in `mk_root_data.R`; BoW country mode and
+the predict-time country map now use it instead of the CHES-side `country_std`
+(which is NaN on all unlabeled docs and had been silently excluding most test
+documents from country groups).
+
+Pending: mk_root_data.R re-run with countryname (in progress), then full
+feature regeneration + Stage-1 on Argon.
+
+### 2026-07-11 (Claude, part 3) — stage renumbering + pooled moved into the grid
+- Terminology fixed to eliminate the stage/task collision:
+  Stage 1 = text representation, Stage 2 = prediction comparison
+  (formerly "Stage-1"), Stage 3 = finalization/tuning (formerly "Stage-2").
+  Older changelog entries keep the old wording.
+- Training units clarified as a task-2 (Stage-2) concern: language /
+  country-language / pooled are three ways to compose the training data.
+  `group_mode=country` is explicitly a country-language cell.
+- POOLED IS NOW PART OF THE STAGE-2 GRID (was deferred): `predict_models.py`
+  gained `group_mode=pooled` — one candidate per target with all languages'
+  rows concatenated, only for SHARED_SPACE_FEATURES (aligned_fasttext,
+  xlm_roberta, manifestoberta), >=2 languages required. Default
+  `--group-modes language,country,pooled`.
+- README Part 1 gained a per-representation source table (paper + download
+  link); Part 2 gained the training-units table. CLAUDE.md live sections
+  renamed accordingly.
+
+### 2026-07-11 (Claude, part 4) — pooled extended to all dense representations
+- `group_mode=pooled` now runs for every embedding-family representation, not
+  only the shared-space three. Unaligned static/ALC pooled candidates are
+  NEGATIVE CONTROLS (new `shared_space` column, False): their expected failure
+  demonstrates that pooled gains for aligned/transformer features come from
+  the shared space rather than the larger n. Key pair:
+  wiki_fasttext(pooled) vs aligned_fasttext(pooled) = value of alignment.
+- BoW stays excluded from pooled: a cross-language union vocabulary explodes
+  the dense-CSV feature architecture (multi-GB per target). Documented as an
+  engineering exclusion, not a principled one.
+
+### 2026-07-11 (Claude, part 5) — Stage 0 added to the staging scheme
+- Final staging: Stage 0 = data preparation (CHES stack, party id matching,
+  root data, quasi-sentences), Stage 1 = text representation, Stage 2 = model
+  prediction comparison, Stage 3 = finalization/tuning. The missing-link
+  recovery workflow (cmp_unmatched_* files) belongs to Stage 0.
+
+### 2026-07-11 (Claude, part 6) — mk_ches_stack review fixes (with author)
+- WAVE_FILES now lists ALL eight waves, comprehensive-first (author decision):
+  no file is excluded on format grounds. String country codes (2002/2006/2017)
+  are normalized via the CHES party_id = country*100+nn convention (verified:
+  100% consistent in numeric waves, 1:1 with string codes, 0 conflicts;
+  2002's `part_id` renamed to `party_id`). Every wave then passes the same
+  missing-country scan; non-contributors exit with a logged substantive
+  reason. Output unchanged (1,553 rows).
+- Three additional wave->trend name drifts found by diffing dropped columns
+  and VERIFIED against shared parties (r = 1.0000 on ~200 common parties):
+  2010 `position`->`eu_position`, 2010/2014
+  `religious_principle`->`religious_principles`, 2010
+  `immigra_salience`->`immigrate_salience`. 2010's `immasylum_salience`
+  checked and left unmapped (r=0.94 vs immigrate_salience — different item).
+  Supplement rows gain: eu_position 87->112/112 filled,
+  religious_principles 0->112/112, immigrate_salience 66->89/112.
+
+### 2026-07-11 (Claude, part 7) — supplement generalized to row level (+148 evals)
+- Author decision: keep EVERY evaluation that appears in any wave file —
+  training data is the binding constraint. The supplement rule changed from
+  "countries missing from the trend" to "(party_id, survey year) rows missing
+  from the trend" (anti_join), which subsumes the old rule and additionally
+  recovers: the ENTIRE 2017 flash wave (132 rows, 14 countries — absent from
+  the trend altogether), 14 dropped parties in 2010 (FR/IT/NL/HR), and 2 in
+  1999. ches_stack: 1,553 -> 1,701 rows.
+- Rename harmonization is applied only when the trend-style name is absent
+  from the file: transition files (2017) carry BOTH spellings (position AND
+  eu_position, immigra_salience AND immigrate_salience); renaming there would
+  have created duplicate columns.
+- Result after mk_root_data.R re-run: labeled rows 958 -> 1,005 (+47), of
+  which 900 with text (was 857). The 2017-flash rows are temporally closest
+  to the many 2017 elections, improving match_close label quality there; the
+  multi-wave resolution handles the new overlaps with the 2019 wave.
+- Unmatched export grew to 176 no_cmp_link + 292 year_mismatch (more parties
+  now have evaluations that can fail matching) — more hand-review upside.
+
+### 2026-07-11 (Claude, part 8) — variable audit of the supplement (with author)
+- Question audited: does the pipeline drop any CHES evaluation variable it
+  could keep? Method: per contributing wave, diff the columns dropped by
+  `select(any_of(names(trend)))` after renaming; value-verify suspicious
+  pairs on parties shared with the trend.
+- REAL losses found and fixed:
+  (a) 2017 transition-file trap: the file carries all-NA SHELL columns under
+      trend names (`eu_position`, `immigrate_salience`) while the data sit
+      under old names (`position`, `immigra_salience`). The rename guard now
+      drops an empty trend-named shell and renames the old column onto it
+      (its multiculturalism/eu_budgets shells are the reverse — full under
+      trend names — and stay trusted). 2017 supplement rows: 19 -> 21 targets.
+  (b) 1999 wave names nine EU policy items without the eu_ prefix
+      (salience1/dissent1/ep/fiscal/employ/cohesion/environ/asylum/foreign);
+      all nine verified r = 1.0000 on 140 shared parties and added to the
+      rename map. 1999 supplement rows: 4 -> 13 targets.
+- Confirmed-harmless drops (documented, no counterpart in the trend schema):
+  *_sd uncertainty columns, EU accession-requirement items (eu_*_req(uire)),
+  2010 immasylum_salience (r=0.94 vs immigrate_salience — different item),
+  2017 galtan_new*/lrecon_clear/galtan_clear, party-family/country dummies.
+- All 73 trend-harmonized targets are therefore preserved wherever any wave
+  measured them; what remains NA in supplement rows is what the wave never
+  asked, which is a survey fact, not a pipeline loss.
+
+### 2026-07-11 (Claude, part 9) — electionyear derivation validated
+- The nearest-prior-election rule (supplement electionyear = most recent CMP
+  election <= wave year) was validated against the 1,196 trend rows that carry
+  CHES's official electionyear: 97.5-100% agreement per wave (1999-2019).
+  Both mismatch patterns (fieldwork in the following year: Latvia 2010;
+  CMP calendar gaps: Luxembourg 2018) involve countries outside the rows the
+  rule is applied to. 2017/2024 files carry their own electionyear column and
+  bypass the rule entirely; 2017's values confirm post-election fieldwork
+  (DE/FR/NL/UK/CZ = 2017), removing the early-fieldwork ambiguity concern.
+- The CMP election calendar deliberately reads the same local MPDataset CSV
+  that mk_root_data.R joins against (manifestoR considered and rejected:
+  unpinned API versions could silently skew the calendar vs the join target).
+
+### 2026-07-11 (Claude, part 10) — external static review applied to mk_ches_stack.R
+All eight review items dispositioned; the review also led to discovery of a
+REAL scale-mixing bug the static analysis could not see:
+1. lubridate: already added to p_load by the author; calendar code now also
+   uses lubridate:: namespace explicitly.
+2. anti_join vs "nothing thrown away": measured — patching trend NAs from
+   overlapping wave rows would recover only 5 cells total, so trend stays
+   authoritative on overlaps and the header now says so. The measurement
+   exposed the real issue: 1999/2010 waves carry eu_salience (and 1999
+   eu_dissent) on RAW 1-5/1-4 scales that the trend rescaled to 0-10 —
+   41 supplement rows were mixing scales within one column. NEW scale-
+   harmonization step: per wave x target, fit trend ~ wave on overlapping
+   parties; apply the affine map to supplement rows when r^2 > 0.99 and
+   |slope-1| > 0.2 or |intercept| > 0.5 (verified transforms: 1999 x2.5,
+   2010 x3.333). Waves without overlap (2017) are range-checked instead
+   (all 2017 columns confirmed on trend scales).
+3. Rename: now row-wise coalesce with a stop() on conflicting non-NA values
+   (was: all-or-nothing shell detection).
+4. supp_summary diagnostic bug fixed (was counting whole-country trend rows).
+5. TARGET_COLS is now an explicit 73-name whitelist with unclassified-column,
+   missing-target, and non-numeric-target stops (positional contract locked).
+6. check_party_year_key(): completeness + uniqueness of (party_id, year)
+   enforced for the trend and every wave; explicit numeric coercions on ids.
+7. Country codes recovered row-wise (coalesce numeric country with
+   party_id %/% 100), stop() if any row remains unrecoverable.
+8. Supplement join-key diagnostics printed (party_id/cmp_id/electionyear
+   missingness) with row details on warning.
+Minor: header rewritten for row-level logic, unused trend_countries removed,
+n_distinct(na.rm=TRUE), iconv now reports how many cells contain
+unconvertible bytes before stripping. Output unchanged in shape (1,701 rows);
+41 supplement cells rescaled.
+
+### 2026-07-11 (Claude, part 11) — double-election manifestos kept as documents
+- Author decision (dedup review, option b): the 54 manifestos from
+  double-election years (Spain 2019 Apr, Greece 2012 May / 2015 Jan,
+  Turkey 2015 Jun, ...) are no longer dropped. mk_root_data.R keeps ALL
+  same-year manifestos; a new `is_latest_in_year` flag marks the one per
+  (party, electionyear) eligible for the CHES label join (labels are
+  year-granular and refer to the year's later election). Earlier same-year
+  manifestos remain in match_close/avg as unlabeled PREDICTION targets —
+  corpus 5,231 -> ~5,285 docs, train set unchanged by construction.
+- attach_ches() implements the split join (latest rows join CHES with the
+  many-to-one guard; earlier rows bind with NA labels).
+- mk_quasi_sentences.R dedup removed to match (quasi coverage for the new
+  docs; re-run required).
+
+### 2026-07-11 (Claude, part 12) — link sources unioned + concordance guard
+- mk_root_data.R review [1]: the crosswalk reconstruction was audited —
+  782 CHES ids, 499 with CMP links, 0 country mismatches across all 389
+  verifiable pairs. A country-concordance guard is now EMBEDDED after the
+  4a explosion: every (id_ches, id_manifesto) pair from any source
+  (crosswalk / cmp_id / fix file) must agree on country or the run stops.
+- mk_root_data.R review [2]: the cmp_id fallback became a UNION (author
+  decision). CHES's cmp_id is wave-specific and tracks party code changes
+  (15 parties); the 19 crosswalk-vs-cmp_id disagreements are complementary
+  era codes, not conflicts. Union recovers +24 (party, electionyear)
+  evaluations (VB, PDS/Linke, IT, LV, LT, RO, ...). Era separation is
+  automatic in the exact-year join; the one genuine collision imported by
+  the union (CHES 528 Más País carries Vox's 33710 as a cmp_id typo) is
+  arbitrated in drop_rows (33710 -> CHES 527).
+- Double-election manifestos ((b), part 11) verified in output: labeled rows
+  unchanged, earlier same-year manifestos present as prediction targets.
+
+### 2026-07-11 (Claude, part 13) — arbitration semantics fixed, final Stage-0 state
+- drop_rows semantics documented and corrected: the case_when maps conflicted
+  manifesto codes to the INCORRECT claimant (a removal list for the
+  anti_join), not to the owner — the original "Manual resolution: 31421 ->
+  CHES 622" comment read like an assignment but 622/850 are the DROPPED
+  sides (owners are 603/838, verified). The new Vox rule therefore drops 528.
+- Final Stage-0 state after union + (b) + arbitration:
+  5,285 docs (54 prediction-only from double-election years), 1,028 labeled,
+  921 training documents with text, 33710 owned solely by CHES 527,
+  zero duplicate manifesto_ids, all guards pass. Unmatched export:
+  176 no_cmp_link + 294 year_mismatch.
+
+### 2026-07-11 (Claude, part 14) — mixed-branch audit ([4]) + multi-wave scale ([5])
+- [4] Post-union multi-code parties: 29 (11 covered by 4c). Full double-label
+  scan (one CHES evaluation matching 2+ same-year manifestos) found 3 cases:
+  two already arbitrated (528/2019, 33710) and ONE real longstanding mislabel:
+  the crosswalk wrongly links 31421 (Parti Radical valoisien = CHES 622 PRV)
+  to CHES 603 (PRG, whose own cmp_id correctly says 31230 in every wave).
+  Fixed in 4c (603+31421 -> NA); the old drop_rows rule for 31421 became
+  moot and was removed — it had been dropping the CORRECT owner (622) since
+  the original pipeline.
+- [5] Multi-wave (party, electionyear) groups: 110, dominated by 2017+2019
+  (48) and 2014+2017 (25) — the flash-wave overlaps. match_close verified to
+  pick the temporally closest wave: 2017-election labels come from the 2017
+  flash where available (43) and from the 2019 wave otherwise (24).
+
+### 2026-07-11 (Claude, part 15) — double-election decision REVERSED to latest-only
+- Author decision (superseding part 11): same-year earlier manifestos can
+  never add TRAINING data (CHES labels are year-granular, referencing the
+  later election), so keeping them as unlabeled prediction targets adds no
+  value. mk_root_data.R and mk_quasi_sentences.R restored to the
+  latest-per-(party, electionyear) dedup; the is_latest_in_year flag and the
+  attach_ches split join were removed. Corpus returns to 5,231 docs.
+- force_refresh: briefly set TRUE, then CANCELLED by the author the same day
+  ("지금은 리뷰가 포인트야") — back to FALSE; the cache-based corpus stays
+  authoritative for now. A full API re-download remains an option right
+  before the Argon feature regeneration.
+
+### 2026-07-11 (Claude, part 16) — external static review of mk_root_data.R applied
+All 12 items dispositioned; the new guards immediately caught a real,
+previously silent data-integrity issue (see HSP-AS below).
+- [1] One-to-one detection replaced by DEGREE COUNTING on distinct
+  (id_ches, id_manifesto) edges (clean iff both endpoints have degree 1).
+  The old double-collapse misrouted 2 chained edges (528-33230, 603-31230)
+  into the clean branch, bypassing 4c year-range resolution — final labels
+  had been correct only because 4c/drop_rows happened to fix the mixed-side
+  remnants.
+- [2] drop_rows rebuilt: explicit `known_conflicts` tribble (32230→drop 850,
+  33710→drop 528) + STOP on any conflict outside it. The old `TRUE ~ id_ches`
+  kept every claimant of an unknown conflict in the drop list, so the
+  anti_join deleted the label entirely — silent loss invisible to the
+  duplicate guard. First run of the new stop() found exactly such a case:
+  CMP 81713 (HSP) claimed by CHES 3109 (HSP, correct: crosswalk + own cmp_id)
+  AND 3113 (HSP-AS, 2009 splinter whose self-reported cmp_id is the parent's
+  code; HSP-AS has no CMP code at all). Fixed in 4c (3113+81713 → NA), same
+  pattern as Más País/33710. Net effect: no manifesto-label change (81713 has
+  no 2011 manifesto) but 3109's 2011 evaluation is now correctly reported as
+  year_mismatch instead of vanishing.
+- [4] Post-drop_rows guard: stop if any (id_manifesto, electionyear) still
+  has >1 CHES claimant (defends against partial resolution of 3-way conflicts).
+- [3] safe_mean() (NA_real_ instead of NaN for all-NA groups; 6,992 cells
+  affected) in both match_avg averaging blocks.
+- [5] Duplicate-key guard warning() → stop(). [6] na_matches="never" on both
+  final joins (currently 0 NA keys; insurance). [8] country-name concordance
+  is now a stop() (was a printed count). [9] text_meta_all duplicate-id stop +
+  many-to-one on the text join. [10] NA-safe annotations/availability checks
+  (both R scripts). [12-partial] final stopifnot: row-count preservation +
+  manifesto_id uniqueness in both outputs (attach_ches items were stale —
+  that function no longer exists).
+- [7] Fix-file validation: per-row hit logging, 0-hit warning, and a stop()
+  on overlapping year ranges for the same CHES party.
+- NEW export reason `link_removed_manual`: parties whose ONLY link is removed
+  by the 4c/drop rules (ches_unlinked is computed before 4c, so these
+  vanished from cmp_unmatched_ches_parties.csv entirely). Surfaces 5 parties:
+  842 SD + 849 A (4c "can't identify which is which"), 850 EV/SI (all
+  evaluations lost to the 32230 drop rule), 3113 HSP-AS. No label change —
+  these were always dropped, just invisibly.
+- [11] deferred as an author decision: bosnian-cyrillic (1 doc) and
+  montenegrin (43 docs) stay unmapped — all 44 docs are unlabeled prediction
+  targets, so training is unaffected; remapping (e.g. →sr) is a substantive
+  grouping choice to make only if their prediction coverage becomes needed.
+- Housekeeping: unused modeling packages removed from p_load (caret/glmnet/
+  randomForest/gbm/tm/mlbench/rpart.plot/timeplyr), lubridate:: namespaced,
+  stale header/comments fixed (62.89 → 0.63 share, CHES-source comment now
+  row-level).
+- Ops note: chained background runs collided this session (two concurrent
+  mk_root_data.R writers on match_close.csv) — always check `pgrep -fl
+  mk_root_data` before relaunching Stage-0 runs.
+
+### 2026-07-11 (Claude, part 17) — second external review round (items 2-9)
+Applied (all validated by a clean re-run; every output number unchanged —
+5,231 docs / 1,028 labeled / 921 train / quasi 2,126 / export 176+5+295):
+- [2] annotations = NA docs no longer silently vanish from the corpus build:
+  NA is treated as unannotated (text kept, fixed chunking downstream) with a
+  per-country warning. (Cache-path runs never hit this branch; matters on the
+  next force_refresh.)
+- [3] parse_numeric_id(): as.numeric() garbage tokens in pipe-separated ID
+  strings now stop() with the offending tokens instead of silently becoming
+  NA links (both separate_rows sites).
+- [4] Corpus caches are now keyed to the CMP dataset version:
+  rm/cached_manifesto{,_quasi}/MPDS2025a/ (CMP_VERSION constant must match
+  the MPDataset CSV). Existing 62-country caches MOVED into the versioned
+  dirs — nothing re-downloads. A future MPDS upgrade gets a fresh cache dir.
+- [5] Election-date parse guard: any dmy() failure stops (silent NA
+  electionyear would collapse a party's bad-date manifestos into one NA-year
+  dedup group); join-key completeness (party/date/electionyear) enforced.
+- [8-diagnostic] Unmapped language labels printed at run time (currently
+  bosnian-cyrillic + montenegrin, decision still deferred — see part 16).
+- [9] iconv_utf8(): strict-convert first, count would-be NA losses, warn and
+  strip only the offending bytes (sub = "") instead of NA-ing entire texts.
+  Currently 0 failures. (Old behavior was extra sneaky: text_bi is computed
+  BEFORE iconv, so a failed text kept text_bi = 1 with text = NA.)
+- (follow-up) Fix-file parsing hardened: parse_numeric_id on both id columns,
+  new parse_optional_numeric on year_from/year_to (a typo like "201O" was
+  silently becoming NA = "no year constraint", widening the fix to EVERY
+  year — real corruption vector), plus a year_from > year_to stop. Parsers
+  unit-tested: typos stop, intentional empty/NA passes through.
+
+### 2026-07-11 (Claude, part 18) — link-approval policy for new parties
+External review of cmp_match_suggestions.csv flagged pre-founding
+electionyears: CHES dates each evaluation to the country's most recent
+national election, so a party founded BETWEEN elections gets an electionyear
+before it existed (Swiss BDP founded 2008 -> 2007 [our nearest-prior rule on
+the CH supplement]; Italian MDP/SI founded 2017 -> 2013 [CHES's OWN
+electionyear column — 2017 flash wave bypasses our rule]). Such evaluations
+are fundamentally unmatchable; all three cases were verified to be sitting
+correctly in the unmatched export (no training-data contamination — the risk
+is only a bad hand-approval of a name-similar suggestion like BDP->CVP,
+MDP->"3L", SI->SEL).
+- suggest_cmp_matches.py: added temporal-sanity columns
+  candidate_manifesto_years (all years the candidate code has manifestos) and
+  ches_party_waves (when CHES surveyed the party) — a missing_year before the
+  party's first wave is a founding-date red flag; docstring now carries the
+  review policy. Regenerated (849 rows / 350 party-years / 135 high-conf).
+- Decision vocabulary formalized (fix-file comment + README): accept_direct /
+  accept_lineage (predecessor-successor, substantive author call — NEOS<-LIF
+  precedent) / reject (not yet founded, did not contest, name coincidence).
+  Name similarity alone is never sufficient.
+- NB: fix file deleted for a from-scratch review (author) — labeled rows
+  1,028 -> 1,026 until NEOS (1306 -> 42430, year_from 2013) is re-approved.
+
+### 2026-07-11 (Claude, part 19) — fix-file round 1 + two pipeline bugs found
+Author reviewed cmp_match_suggestions.csv and approved 12 links; dry-run
+against the baseline revealed:
+- 8 of 12 were ALREADY MATCHED via the link-source union (CHES cmp_id tracks
+  code changes per wave: PDS 41221->41222->41223, RPR 31625->31626,
+  UDF/MoDem 31624, CCD/UDC 32521->32530, FI/PdL 32610->32061, SC/SDPS,
+  LLS/LiCS). Their fix rows are harmless no-ops with the author's year
+  ranges (without ranges, 3 of them would have destroyed 10 existing labels).
+- EXPORT BUG (fixed): year_mismatch listed the FAILING code-edges of
+  evaluations that had already matched via another code — 8 of the 12
+  reviewed rows were such false positives. ches_year_mismatch now anti-joins
+  matched (id_ches, electionyear) evaluations. Export shrank 295 -> 282.
+- 4 effective fixes: NEOS 1306->42430 (2013-2019, +2), Reform UK 1110->51701
+  (2024, +1), UPN 553->33910 (2023, +1), PSL 2606->92050 (2019 only — range
+  guards the 92811-era labels, +1). Labeled rows 1,026 -> 1,031 (921 -> 924
+  training docs with text).
+- LOCALE BUG (fixed): Rscript under a C locale (nohup shells) writes
+  non-ASCII as literal "<U+XXXX>" — today's quasi_sentences.csv had 73% of
+  units corrupted this way (caches were fine; the corruption happened at CSV
+  write). Both R scripts now force/verify a UTF-8 locale at startup.
+  quasi_sentences.csv regenerated clean (0 corrupted units).
+- Corpus refresh side effect: the author's force_refresh run re-downloaded
+  all corpora; match_close/avg shrank 576 MB -> 391 MB NOT from text loss but
+  because the old January-cache-era CSVs carried <U+XXXX>-inflated text.
+  Current outputs verified: real native UTF-8, 3,290 docs with text,
+  labeled+text 924, 0 suspicious short labeled docs.
+- Current Stage-0 state: 5,231 docs / 1,031 labeled / 924 training docs with
+  text / quasi 2,126 docs, 2,237,818 units, 0 encoding artifacts.
+  Unmatched export: 174 no_cmp_link + 5 link_removed_manual + 282
+  year_mismatch.
+Rejected with reasons:
+- [6] year-ranged known_conflicts + expected-claimant check: the
+  post-resolution unresolved_mixed stop() already catches every dangerous
+  variant (new claimants on a known code, stale drop rules, 3-way conflicts);
+  the extra table adds bookkeeping without adding safety.
+- [7] edge-level removal log in the unmatched export: the export is a
+  hand-review WORKLIST of parties needing a link; adding removed edges of
+  still-linked parties (603, 528) would pollute it with parties that need no
+  review. Individual removals are documented at the 4c rules themselves.
+
+### 2026-07-12 (Claude, part 20) — full Stage-0 review before Argon handoff
+Three parallel review agents (mk_ches_stack.R / root+quasi / Stage-1 contract
++ Argon jobs); all findings dispositioned and applied. Outputs re-validated
+by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
+1,031 labeled, 924 train).
+- mk_ches_stack.R: (1) UTF-8 locale guard added — its iconv(from="") under a
+  C locale silently STRIPS non-ASCII from party names (data-destroying);
+  (2) missing party_id column now stops instead of skipping the wave;
+  (3) NEW per-wave column-loss reconciliation: everything dropped by the
+  trend-schema select must be on the audited KNOWN_WAVE_ONLY_COLS whitelist
+  (~125 names incl. 2002/2006 short-named policy items — unverified but both
+  waves contribute ZERO supplement rows; re-audit if that changes), else
+  stop; (4) scale-harmonization gap closed: targets without a usable overlap
+  fit (too few pairs / zero variance / r2<=0.99) now fall back to the range
+  check instead of passing unchecked; (5) unmapped supplement country now
+  stops (NA country_std cascades to permanently unmatchable rows); (6) NEW
+  directory reconciliation: a CHES csv on disk but absent from
+  WAVE_FILES/TREND_FILE aborts; (7) stale Stage-1 wording fixed.
+- mk_root_data.R: crosswalk now read from the PROJECT copy
+  source_data/master_party_link.rds (was a hardcoded absolute path into
+  Data_set/ — verified byte-identical before switching; refresh = copy from
+  Data_set/output/); xlsx-shadows-csv stop for the fix file; DELETED the
+  disabled section-3 block (re-enabling it would have wiped functions
+  section 4 needs, and it used the old unversioned cache path); dead
+  `check` diagnostic removed; tidyselect fix (all_of on external vector);
+  eu_position/eu_russia sentinel stopifnot; stale language-snapshot comment
+  replaced; `year`/`party` NA-on-averaged-rows behavior documented (unused
+  by Python).
+- mk_quasi_sentences.R: iconv_utf8 with loss report (plain iconv NA-ed any
+  quasi-sentence with one unconvertible byte — the exact bug class root was
+  hardened against); date-parse + join-key stops (parity with root, prevents
+  silent corpus divergence); force_refresh flag (was: delete-the-cache-dir);
+  annotations-NA count warning; deterministic (manifesto_id, pos) row order.
+- BERT scripts (both): quasi lookup rebuilt as a prebuilt manifesto_id->texts
+  dict (the per-doc scan of the 2.2M-row DataFrame cost tens of minutes per
+  GPU job); languages with ZERO labeled docs are skipped BEFORE the GPU pass
+  (bosnian-cyrillic/montenegrin/NA-language: the save policy discarded their
+  embeddings anyway); unused Counter imports and bare except: fixed.
+- Argon jobs: all 10 now `cd "${PPE_ROOT:-$HOME/party_position_estimation}"`
+  (project was renamed locally; set PPE_ROOT via qsub -v if the cluster path
+  differs); run_bow.job gained PYTHONIOENCODING=UTF-8; run_predict_models.job
+  gained a GROUP_MODES override (default language,country,pooled).
+- Housekeeping: requirements.txt dropped stopwordsiso/snowballstemmer
+  (retired with the stop/stem BoW version); predict_models docstring
+  country_std->countryname; CLAUDE.md §6 BoW keys now include relfreq.
+- Contract review verdict (agent 3): positional 73-target contract, path
+  schemas, NaN handling, countryname grouping, quasi fallback, and the
+  retired-feature sweep are all CLEAN; language-domain note — BoW filenames
+  carry full language names while embedding/BERT carry ISO codes (join via a
+  name<->ISO map in any cross-family analysis).

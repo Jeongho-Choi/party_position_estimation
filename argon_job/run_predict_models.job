@@ -28,7 +28,7 @@ module load stack/2022.2-base_arch
 
 source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
 
-cd ~/party_position_estimation
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
 mkdir -p logs
 
 conda activate party_pos
@@ -41,6 +41,7 @@ CV_SPLITS=${CV_SPLITS:-5}
 CV_REPEATS=${CV_REPEATS:-5}
 OUT_DIR=${OUT_DIR:-rm/prediction/models}
 LOG_LEVEL=${LOG_LEVEL:-INFO}
+GROUP_MODES=${GROUP_MODES:-language,country,pooled}
 
 echo "=== predict_models job configuration ==="
 echo "MODELS=${MODELS}"
@@ -50,6 +51,7 @@ echo "CV_SPLITS=${CV_SPLITS}"
 echo "CV_REPEATS=${CV_REPEATS}"
 echo "OUT_DIR=${OUT_DIR}"
 echo "LOG_LEVEL=${LOG_LEVEL}"
+echo "GROUP_MODES=${GROUP_MODES}"
 echo "======================================="
 
 python code/predict_models.py \
@@ -59,4 +61,5 @@ python code/predict_models.py \
   --cv-splits "${CV_SPLITS}" \
   --cv-repeats "${CV_REPEATS}" \
   --output-dir "${OUT_DIR}" \
+  --group-modes "${GROUP_MODES}" \
   --log-level "${LOG_LEVEL}"

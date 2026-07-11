@@ -24,7 +24,7 @@ import gc
 import numpy as np
 import pandas as pd
 import torch
-from collections import Counter
+
 
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -141,33 +141,26 @@ def chunk_text_fixed(text: str, tokenizer, chunk_size: int = CHUNK_SIZE, stride:
     return chunks
 
 
-def get_quasi_sentences_for_doc(manifesto_id: str, quasi_df: pd.DataFrame) -> Optional[List[str]]:
+def get_quasi_sentences_for_doc(manifesto_id: str, quasi_map: Optional[dict]) -> Optional[List[str]]:
     """
     Get quasi-sentences for a manifesto if available.
 
-    The quasi_sentences.csv only contains annotated documents (true quasi-sentences).
+    The quasi map only contains annotated documents (true quasi-sentences).
     Documents without quasi-sentences will use fixed chunking as fallback.
 
     Args:
         manifesto_id: Manifesto identifier
-        quasi_df: DataFrame with quasi-sentences
+        quasi_map: dict manifesto_id -> list of quasi-sentence texts
+                   (prebuilt once; the old per-doc scan of the 2.2M-row
+                   DataFrame cost tens of minutes per GPU job)
 
     Returns:
         List of quasi-sentence texts, or None if not available
     """
-    if quasi_df is None or quasi_df.empty:
+    if not quasi_map:
         return None
-
-    doc_quasi = quasi_df[quasi_df["manifesto_id"] == manifesto_id]
-
-    if doc_quasi.empty:
-        return None
-
-    texts = doc_quasi["text"].dropna().tolist()
-    if texts:
-        return texts
-
-    return None
+    texts = quasi_map.get(manifesto_id)
+    return texts if texts else None
 
 
 def mean_pooling(hidden_states: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
@@ -299,7 +292,7 @@ def get_document_embedding(
     manifesto_id: str,
     model,
     tokenizer,
-    quasi_df: Optional[pd.DataFrame],
+    quasi_map: Optional[pd.DataFrame],
     chunking_mode: str,
     pooling: str
 ) -> Tuple[np.ndarray, str]:
@@ -311,7 +304,7 @@ def get_document_embedding(
         manifesto_id: Document identifier
         model: HuggingFace model
         tokenizer: HuggingFace tokenizer
-        quasi_df: DataFrame with quasi-sentences (optional)
+        quasi_map: DataFrame with quasi-sentences (optional)
         chunking_mode: "fixed" or "quasi"
         pooling: "mean" or "cls"
 
@@ -322,7 +315,7 @@ def get_document_embedding(
 
     if chunking_mode == "quasi":
         # Try to get quasi-sentences
-        quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_df)
+        quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_map)
         if quasi_sentences:
             chunks = quasi_sentences
             actual_method = "quasi"
@@ -349,7 +342,7 @@ def get_token_embeddings_cached(
     model,
     tokenizer,
     chunking_mode: str,
-    quasi_df: Optional[pd.DataFrame],
+    quasi_map: Optional[pd.DataFrame],
 ) -> List[List[Tuple[List[str], np.ndarray, str]]]:
     """
     Get token-level embeddings for all documents (GPU inference, done ONCE).
@@ -368,7 +361,7 @@ def get_token_embeddings_cached(
             continue
 
         if chunking_mode == "quasi":
-            quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_df)
+            quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_map)
             if quasi_sentences:
                 chunks = quasi_sentences
             else:
@@ -451,7 +444,7 @@ def build_tfidf_from_cache(
             try:
                 tfidf_vec = tfidf.transform([chunk_text]).toarray()[0]
                 token_to_weight = dict(zip(vocab, tfidf_vec))
-            except:
+            except Exception:
                 token_to_weight = {}
 
             weighted_sum = np.zeros(DIM, dtype=np.float32)
@@ -516,11 +509,18 @@ def main():
     match_avg = pd.read_csv(MATCH_AVG_CSV)
     ches_df = pd.read_csv(CHES_CSV)
 
-    # Load quasi-sentences if available
-    quasi_df = None
+    # Load quasi-sentences if available (as a manifesto_id -> texts dict)
+    quasi_map = None
     if QUASI_SENTENCES_CSV.exists():
         print("[ManifestoBERTa] Loading quasi-sentences...")
-        quasi_df = pd.read_csv(QUASI_SENTENCES_CSV)
+        _quasi_frame = pd.read_csv(QUASI_SENTENCES_CSV, usecols=["manifesto_id", "text"])
+        quasi_map = (
+            _quasi_frame.dropna(subset=["text"])
+            .groupby("manifesto_id")["text"]
+            .apply(list)
+            .to_dict()
+        )
+        del _quasi_frame
     else:
         print("[ManifestoBERTa] No quasi-sentences file found, using fixed chunking only")
 
@@ -560,7 +560,7 @@ def main():
             print(f"\n[ManifestoBERTa] Chunking mode: {chunking_mode}")
 
             # Skip quasi mode if no quasi-sentences available
-            if chunking_mode == "quasi" and quasi_df is None:
+            if chunking_mode == "quasi" and quasi_map is None:
                 print("[ManifestoBERTa] Skipping quasi mode: no quasi-sentences file")
                 continue
 
@@ -569,6 +569,14 @@ def main():
 
                 data_subset = dataset1[dataset1["language_norm"] == lang].copy()
                 if data_subset.empty:
+                    continue
+
+                # Skip languages with ZERO labeled docs before the GPU pass:
+                # the save policy (skip when n_train == 0) would discard the
+                # embeddings anyway (e.g. bosnian-cyrillic, montenegrin).
+                present_targets = [c for c in target_ches if c in data_subset.columns]
+                if not data_subset[present_targets].notna().any().any():
+                    print(f"  [ManifestoBERTa] {lang}: no labeled documents — skipped before embedding")
                     continue
 
                 doc_ids = data_subset["manifesto_id"].tolist()
@@ -590,7 +598,7 @@ def main():
                         continue
 
                     if chunking_mode == "quasi":
-                        quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_df)
+                        quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_map)
                         if quasi_sentences:
                             chunks = quasi_sentences
                         else:
@@ -623,7 +631,7 @@ def main():
                     # ---- GPU pass 2: cache token embeddings for TF-IDF (one forward pass) ----
                     print(f"  [ManifestoBERTa] Caching token embeddings for TF-IDF...")
                     tfidf_cache = get_token_embeddings_cached(
-                        texts, doc_ids, model, tokenizer, chunking_mode, quasi_df
+                        texts, doc_ids, model, tokenizer, chunking_mode, quasi_map
                     )
 
                 # ---- Save results for each pooling x target ----

@@ -1,7 +1,7 @@
 ###############################################################################
 # Title: Extract Quasi-Sentences from Manifesto Corpus
 # Author: Jeongho Choi
-# Latest: Feb 3, 2026
+# Latest: Jul 12, 2026
 # Description:
 #   Downloads manifesto corpus and saves quasi-sentences separately (not merged).
 #   ONLY saves documents WITH annotations (true quasi-sentences).
@@ -14,12 +14,23 @@
 #########################################
 rm(list=ls())
 
+# Under a C locale (e.g. nohup/cron shells) R renders non-ASCII as literal
+# "<U+XXXX>" when writing CSVs — this silently corrupted every non-Latin
+# quasi-sentence on 2026-07-11. Force UTF-8 or refuse to run.
+if (!grepl("UTF-8", Sys.getlocale("LC_CTYPE"))) {
+  Sys.setlocale("LC_ALL", "en_US.UTF-8")
+  if (!grepl("UTF-8", Sys.getlocale("LC_CTYPE")))
+    stop("Non-UTF-8 locale (", Sys.getlocale("LC_CTYPE"),
+         ") and en_US.UTF-8 unavailable; run with LC_ALL=en_US.UTF-8.")
+}
+
 library(pacman)
 
 p_load(
   data.table,
   quanteda,
   tidyverse,
+  lubridate,
   manifestoR,
   here,
   rio
@@ -44,16 +55,47 @@ normalize_language <- function(lang) {
   ifelse(lang_clean %in% names(language_map), language_map[lang_clean], lang_clean)
 }
 
+# UTF-8 conversion with a loss report (same helper as mk_root_data.R): plain
+# iconv() turns a string with any unconvertible byte into NA — the whole
+# quasi-sentence would vanish silently. Count would-be losses, warn, and
+# strip only the bad bytes.
+iconv_utf8 <- function(x, label) {
+  strict <- iconv(x, from = "", to = "UTF-8")
+  n_fail <- sum(!is.na(x) & is.na(strict))
+  if (n_fail > 0) {
+    warning(sprintf(
+      "%s: %d text(s) contain non-UTF-8 bytes; stripping the offending bytes.",
+      label, n_fail))
+    return(iconv(x, from = "", to = "UTF-8", sub = ""))
+  }
+  strict
+}
+
 #########################################
 # 2. Load manifesto data
 #########################################
 manifesto_data <- import(here("source_data", "MPDataset_MPDS2025a.csv"))
 manifesto_data <- manifesto_data %>%
+  rename(edate_raw = edate) %>%
   mutate(id = paste0(party, "_", date),
-         edate = dmy(edate),
-         electionyear = year(edate))
+         edate = lubridate::dmy(edate_raw),
+         electionyear = lubridate::year(edate))
 
-# Pick the most recent manifesto per party-year (same as mk_root_data.R)
+# Same guards as mk_root_data.R: an unparsed date -> NA electionyear would
+# make the dedup below collapse a party's bad-date manifestos into one
+# NA-year group, silently diverging this corpus from the root data.
+bad_dates <- manifesto_data %>% filter(!is.na(edate_raw), is.na(edate))
+if (nrow(bad_dates) > 0) {
+  print(bad_dates %>% dplyr::select(party, date, edate_raw))
+  stop("Some CMP election dates could not be parsed.")
+}
+bad_keys <- manifesto_data %>% filter(is.na(party) | is.na(date) | is.na(electionyear))
+if (nrow(bad_keys) > 0) {
+  stop(nrow(bad_keys), " manifesto rows have missing party, date, or electionyear.")
+}
+
+# Pick the most recent manifesto per party-year (same as mk_root_data.R;
+# double-election earlier versions add no training data — decision 2026-07-11)
 manifesto_data <- manifesto_data %>%
   arrange(party, edate) %>%
   group_by(party, electionyear) %>%
@@ -65,7 +107,13 @@ manifesto_data <- manifesto_data %>%
 # 3. Download quasi-sentences from API
 #########################################
 mp_setapikey(here("source_data", "manifesto_apikey.txt"))
-cache_dir <- here("rm", "cached_manifesto_quasi")
+# Set TRUE to re-download all quasi corpora from the API (same flag semantics
+# as mk_root_data.R; previously a refresh required deleting the cache dir).
+force_refresh <- FALSE
+# Cache keyed to the CMP dataset version (same policy as mk_root_data.R);
+# must match the MPDataset CSV read above.
+CMP_VERSION <- "MPDS2025a"
+cache_dir <- here("rm", "cached_manifesto_quasi", CMP_VERSION)
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 
 countries <- unique(manifesto_data$countryname)
@@ -78,12 +126,12 @@ for (target_country in countries) {
 
   cache_file <- file.path(cache_dir, paste0("quasi_", target_country, ".rds"))
 
-  if (file.exists(cache_file)) {
+  if (!force_refresh && file.exists(cache_file)) {
     # Load cached quasi-sentences
     country_quasi <- readRDS(cache_file)
   } else {
     available_manifesto <- mp_availability(countryname == target_country)
-    if (sum(available_manifesto$manifestos) == 0) next
+    if (sum(available_manifesto$manifestos, na.rm = TRUE) == 0) next
 
     # Download corpus with metadata
     quanteda_corpus <- mp_corpus(available_manifesto) %>%
@@ -91,6 +139,16 @@ for (target_country in countries) {
 
     # Check if we got any data
     if (nrow(quanteda_corpus) == 0) next
+
+    # Docs with annotations = NA match neither TRUE nor FALSE: they are
+    # correctly excluded here (no quasi-sentences -> fixed-chunking fallback
+    # via the summary file), but say so instead of staying silent
+    # (parity with mk_root_data.R).
+    n_na_annot <- sum(is.na(as.logical(quanteda_corpus$annotations)))
+    if (n_na_annot > 0) {
+      warning(sprintf("%s: %d rows have missing annotation status; treated as unannotated.",
+                      target_country, n_na_annot))
+    }
 
     # ONLY keep annotated documents (true quasi-sentences)
     # Unannotated documents will use fixed chunking in Python
@@ -155,12 +213,16 @@ cat("Total quasi-sentences:", nrow(quasi_sentences_filtered), "\n")
 #########################################
 # 5. Save output
 #########################################
-# UTF-8 encoding for Python compatibility
-quasi_sentences_filtered$text <- iconv(
-  quasi_sentences_filtered$text,
-  from = "",
-  to = "UTF-8"
+# UTF-8 encoding for Python compatibility (iconv_utf8: plain iconv would
+# NA out any quasi-sentence containing one unconvertible byte)
+quasi_sentences_filtered$text <- iconv_utf8(
+  quasi_sentences_filtered$text, "quasi_sentences"
 )
+
+# Deterministic row order: document, then position within document
+# (consumers currently pool chunks order-invariantly, but rely on nothing).
+quasi_sentences_filtered <- quasi_sentences_filtered %>%
+  arrange(manifesto_id, pos)
 
 # Save main quasi-sentences file (only annotated documents)
 write.csv(

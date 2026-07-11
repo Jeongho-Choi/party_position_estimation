@@ -25,7 +25,7 @@ module load stack/2022.2-base_arch
 
 source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
 
-cd ~/party_position_estimation
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
 mkdir -p logs
 
 conda activate party_pos

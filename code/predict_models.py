@@ -37,8 +37,9 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import GradientBoostingRegressor, HistGradientBoostingRegressor, RandomForestRegressor
-from sklearn.linear_model import ElasticNetCV, LassoCV, RidgeCV
+from sklearn.dummy import DummyRegressor
+from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
+from sklearn.linear_model import ElasticNetCV, LassoCV, LinearRegression, RidgeCV
 from sklearn.model_selection import RepeatedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -67,21 +68,41 @@ class ModelSpec:
     builder: Callable[[int], object]
 
 
+# Representation registry (paper naming in comments; code keys stay stable):
+# - fasttext          = "fastText-CC+Wiki"   (official cc.{lang}.300, Grave et al. 2018)
+# - wiki_fasttext     = "fastText-Wiki"      (Wirsching et al. 2025 retrain)
+# - wiki_glove        = "GloVe-Wiki"         (Wirsching et al. 2025)
+# - aligned_fasttext  = "aligned-fastText"   (RCSLS, Joulin et al. 2018; shared space)
+# - alc_*             = contextual (ALC) versions of the wiki pair
+# - xlm_roberta       = XLM-R-large frozen; manifestoberta = its CMP-fine-tuned sibling
 FEATURE_TYPES = {
     "fasttext": {"base_dir": "rm/embedding/fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
     "wiki_fasttext": {"base_dir": "rm/embedding/wiki_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
     "wiki_glove": {"base_dir": "rm/embedding/wiki_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "aligned_fasttext": {"base_dir": "rm/embedding/aligned_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
     "alc_fasttext": {"base_dir": "rm/embedding/alc_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
     "alc_glove": {"base_dir": "rm/embedding/alc_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
     "xlm_roberta": {"base_dir": "rm/embedding/xlm_roberta", "methods": ["mean", "cls"], "path_schema": "bert"},
     "manifestoberta": {"base_dir": "rm/embedding/manifestoberta", "methods": ["mean", "cls"], "path_schema": "bert"},
     "bow_country_count": {"base_dir": "rm/bow/country", "methods": ["count"], "path_schema": "bow"},
+    "bow_country_relfreq": {"base_dir": "rm/bow/country", "methods": ["relfreq"], "path_schema": "bow"},
     "bow_country_tfidf": {"base_dir": "rm/bow/country", "methods": ["tfidf"], "path_schema": "bow"},
     "bow_language_count": {"base_dir": "rm/bow/language", "methods": ["count"], "path_schema": "bow"},
+    "bow_language_relfreq": {"base_dir": "rm/bow/language", "methods": ["relfreq"], "path_schema": "bow"},
     "bow_language_tfidf": {"base_dir": "rm/bow/language", "methods": ["tfidf"], "path_schema": "bow"},
 }
 
 DATASETS = ["match_close", "match_avg"]
+
+# Representations whose document vectors live in ONE cross-lingual space.
+# Pooled candidates are built for EVERY dense representation (BoW excluded:
+# a cross-language union vocabulary explodes the dense-CSV architecture);
+# for the non-shared-space families the pooled run is a deliberate NEGATIVE
+# CONTROL — concatenating unaligned spaces should fail, and that failure is
+# the evidence that pooled gains for the shared-space families come from the
+# shared space, not merely from the larger n. Key comparison:
+# wiki_fasttext(pooled) vs aligned_fasttext(pooled) = value of alignment.
+SHARED_SPACE_FEATURES = {"aligned_fasttext", "xlm_roberta", "manifestoberta"}
 
 
 def build_rf(rs: int) -> RandomForestRegressor:
@@ -301,42 +322,32 @@ def build_gbrt(rs: int) -> GradientBoostingRegressor:
     )
 
 
-def build_hist_gbrt(rs: int) -> HistGradientBoostingRegressor:
+def build_dummy_mean(_: int) -> DummyRegressor:
     """
-    Histogram-based Gradient Boosting baseline.
+    Mean-prediction baseline.
 
-    Parameter rationale:
-    - learning_rate=0.05:
-      Conservative update size for stable boosting.
-    - max_iter=300:
-      Number of boosting iterations (analogous to n_estimators).
-    - max_depth=6:
-      Moderate tree depth to capture interactions without overfitting aggressively.
-    - l2_regularization=0.0:
-      Neutral baseline; regularization tuning is deferred to Stage-2.
-    - random_state=rs:
-      Reproducibility.
+    Predicts the training-fold mean of y for every validation point. This is
+    the "no information" floor: every model's RMSE can be read relative to it
+    (skill = 1 - RMSE_model / RMSE_dummy), which makes candidates comparable
+    across targets with different variances.
     """
-    return HistGradientBoostingRegressor(
-        loss="squared_error",
-        learning_rate=0.05,
-        max_iter=300,
-        max_leaf_nodes=31,
-        max_depth=6,
-        min_samples_leaf=20,
-        l2_regularization=0.0,
-        max_bins=255,
-        monotonic_cst=None,
-        interaction_cst=None,
-        warm_start=False,
-        early_stopping="auto",
-        scoring="loss",
-        validation_fraction=0.1,
-        n_iter_no_change=10,
-        tol=1e-7,
-        verbose=0,
-        random_state=rs,
-    )
+    return DummyRegressor(strategy="mean")
+
+
+def build_ols(_: int) -> Pipeline:
+    """
+    Ordinary least squares baseline (the political-science default model).
+
+    NOTE: with p >> n (300-1024 features, 15-80 samples) classical OLS is not
+    identified; sklearn's LinearRegression returns the minimum-norm
+    least-squares solution via SVD. It is included deliberately: its expected
+    failure documents empirically why penalization (ridge/lasso/elasticnet)
+    is required in this regime.
+    """
+    return Pipeline([
+        ("scaler", StandardScaler()),
+        ("model", LinearRegression()),
+    ])
 
 
 def build_xgboost(rs: int):
@@ -388,26 +399,34 @@ def build_xgboost(rs: int):
     )
 
 
+# Lineup rationale: models political scientists actually use, simple -> flexible.
+# dummy_mean (no information) -> ols (no penalty) -> ridge/lasso/elasticnet
+# (penalty types) -> linear_svr/svr_rbf (margin-based) -> rf/gbrt/xgboost (trees).
+# hist_gbrt was removed 2026-07: an implementation variant of gbrt, not a
+# method that appears as such in the literature.
 MODEL_SPECS: Dict[str, ModelSpec] = {
-    "rf": ModelSpec(name="rf", builder=build_rf),
+    "dummy_mean": ModelSpec(name="dummy_mean", builder=build_dummy_mean),
+    "ols": ModelSpec(name="ols", builder=build_ols),
     "ridge": ModelSpec(name="ridge", builder=build_ridge),
     "lasso": ModelSpec(name="lasso", builder=build_lasso),
     "elasticnet": ModelSpec(name="elasticnet", builder=build_elasticnet),
-    "svr_rbf": ModelSpec(name="svr_rbf", builder=build_svr_rbf),
     "linear_svr": ModelSpec(name="linear_svr", builder=build_linear_svr),
+    "svr_rbf": ModelSpec(name="svr_rbf", builder=build_svr_rbf),
+    "rf": ModelSpec(name="rf", builder=build_rf),
     "gbrt": ModelSpec(name="gbrt", builder=build_gbrt),
-    "hist_gbrt": ModelSpec(name="hist_gbrt", builder=build_hist_gbrt),
     "xgboost": ModelSpec(name="xgboost", builder=build_xgboost),
 }
 
 
-def load_embedding_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray]:
+def load_embedding_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Load dense embedding features and align with labels by doc_id.
 
     Expected schema:
     - X: doc_id, dim_0 ... dim_N
     - y: doc_id, ches_target
+
+    Returns (X, y, doc_ids); doc_ids enable country-level subsetting.
     """
     df_x = pd.read_csv(x_path)
     df_y = pd.read_csv(y_path)
@@ -415,10 +434,11 @@ def load_embedding_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndar
     feature_cols = [c for c in df.columns if c.startswith("dim_")]
     X = df[feature_cols].values
     y = df["ches_target"].values
-    return X, y
+    doc_ids = df["doc_id"].astype(str).values
+    return X, y, doc_ids
 
 
-def load_bow_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray]:
+def load_bow_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Load BoW dense (DTM) format as numpy array.
 
@@ -427,6 +447,7 @@ def load_bow_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray]:
     - y: doc_id, ches_target
 
     Train and Test share the same column order (vocabulary aligned at save time).
+    Returns (X, y, doc_ids).
     """
     df_x = pd.read_csv(x_path)
     df_y = pd.read_csv(y_path)
@@ -438,8 +459,9 @@ def load_bow_data(x_path: Path, y_path: Path) -> Tuple[np.ndarray, np.ndarray]:
     feature_cols = [c for c in df.columns if c not in ("doc_id", "ches_target")]
     X = df[feature_cols].values
     y = df["ches_target"].values
+    doc_ids = df["doc_id"].astype(str).values
 
-    return X, y
+    return X, y, doc_ids
 
 
 def count_y_rows(y_path: Optional[Path]) -> int:
@@ -450,6 +472,48 @@ def count_y_rows(y_path: Optional[Path]) -> int:
         return len(pd.read_csv(y_path, usecols=["doc_id"]))
     except Exception:
         return 0
+
+
+def read_y_doc_ids(y_path: Optional[Path]) -> List[str]:
+    """Read the doc_id column of a label file (for country-level accounting)."""
+    if y_path is None or not y_path.exists():
+        return []
+    try:
+        return pd.read_csv(y_path, usecols=["doc_id"])["doc_id"].astype(str).tolist()
+    except Exception:
+        return []
+
+
+def load_country_maps(project_dir: Path) -> Dict[str, Dict[str, str]]:
+    """
+    Build manifesto_id -> countryname maps from the root data CSVs.
+
+    Used to construct country-level training candidates for embedding/BERT
+    features at predict time: their document vectors do not depend on the
+    grouping (pre-trained/frozen encoders), so the country split only changes
+    which rows form the training set. BoW is different: its vocabulary is
+    group-dependent, so country-level BoW comes from its own feature files.
+    """
+    maps: Dict[str, Dict[str, str]] = {}
+    for dataset in DATASETS:
+        csv_path = project_dir / "source_data" / f"{dataset}.csv"
+        if not csv_path.exists():
+            logging.getLogger(__name__).warning(
+                "Country map source missing (%s); country-level candidates "
+                "for embedding/BERT features will be skipped for %s.",
+                csv_path, dataset,
+            )
+            maps[dataset] = {}
+            continue
+        # countryname (CMP side) covers every manifesto; country_std (CHES
+        # side) is NaN on unlabeled docs and only serves as a fallback for
+        # root data generated before countryname was added.
+        header = pd.read_csv(csv_path, nrows=0).columns
+        country_col = "countryname" if "countryname" in header else "country_std"
+        df = pd.read_csv(csv_path, usecols=["manifesto_id", country_col], dtype=str)
+        df = df.dropna(subset=[country_col])
+        maps[dataset] = dict(zip(df["manifesto_id"], df[country_col]))
+    return maps
 
 
 def discover_embedding_files(base_dir: Path, dataset: str, method: str) -> List[Dict]:
@@ -550,7 +614,10 @@ def discover_bow_files(base_dir: Path, dataset: str, method: str) -> List[Dict]:
     if not dataset_dir.exists():
         return files
 
-    suffix = "_tfidf" if method == "tfidf" else ""
+    # All BoW variants share one directory, distinguished only by the trailing
+    # method suffix: no suffix = count, "_relfreq", "_tfidf". Match the
+    # requested method exactly so one method's glob never swallows another's.
+    suffix = {"count": "", "relfreq": "_relfreq", "tfidf": "_tfidf"}[method]
     # Filename markers from an older bow_representation.py version; those files
     # must never be discovered (they would parse into garbage lang/target).
     legacy_markers = ("_stop_on", "_stop_off", "_stem_on", "_stem_off")
@@ -564,14 +631,16 @@ def discover_bow_files(base_dir: Path, dataset: str, method: str) -> List[Dict]:
             stem = f.stem.replace(".x", "")
             if any(marker in stem for marker in legacy_markers):
                 continue
-            # count and tfidf files share one directory, distinguished only by
-            # the trailing "_tfidf"; match the requested method exactly so the
-            # count glob never swallows tfidf files (and vice versa).
-            is_tfidf_file = stem.endswith("_tfidf")
-            if is_tfidf_file != (method == "tfidf"):
+            if stem.endswith("_tfidf"):
+                file_method = "tfidf"
+            elif stem.endswith("_relfreq"):
+                file_method = "relfreq"
+            else:
+                file_method = "count"
+            if file_method != method:
                 continue
-            if is_tfidf_file:
-                stem = stem[: -len("_tfidf")]
+            if suffix:
+                stem = stem[: -len(suffix)]
             # stem format: train_data_{target}_{lang}
             parts = stem.split("_")
             # parts = ["train", "data", ...target_parts..., lang]
@@ -655,6 +724,15 @@ def main() -> None:
     parser.add_argument("--feature-type", type=str, choices=list(FEATURE_TYPES.keys()) + ["all"], default="all")
     parser.add_argument("--models", type=str, default="all", help="Comma-separated model names or 'all'")
     parser.add_argument("--output-dir", type=str, default="rm/prediction/models")
+    parser.add_argument(
+        "--group-modes", type=str, default="language,country,pooled",
+        help="Comma-separated training-unit modes (axis B): language, "
+             "country (= country-language cell), pooled (multilingual; only "
+             "for shared-space representations). BoW group modes come from "
+             "its own feature files; embedding/BERT country candidates are "
+             "built by subsetting rows at predict time; pooled candidates "
+             "concatenate all languages of a target.",
+    )
     parser.add_argument("--min-train-samples", type=int, default=15)
     parser.add_argument("--cv-splits", type=int, default=5)
     parser.add_argument("--cv-repeats", type=int, default=5)
@@ -698,9 +776,19 @@ def main() -> None:
     out_dir = project_dir / args.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    group_modes = [g.strip() for g in args.group_modes.split(",") if g.strip()]
+    invalid_modes = [g for g in group_modes if g not in ("language", "country", "pooled")]
+    if invalid_modes:
+        raise ValueError(f"Unknown group modes: {invalid_modes}. Valid: language, country, pooled")
+
+    country_maps: Dict[str, Dict[str, str]] = {}
+    if "country" in group_modes:
+        country_maps = load_country_maps(project_dir)
+
     cv_config = CVConfig(n_splits=args.cv_splits, n_repeats=args.cv_repeats)
     logger.info("Models: %s", model_names)
     logger.info("Feature types: %s", feature_types)
+    logger.info("Group modes (axis B): %s", group_modes)
     logger.info("CV: %d-fold x %d repeats", cv_config.n_splits, cv_config.n_repeats)
     logger.info("Min train samples: %d", args.min_train_samples)
 
@@ -745,9 +833,11 @@ def main() -> None:
                         files = discover_bert_files(base_dir, dataset, method)
                     else:
                         files = discover_embedding_files(base_dir, dataset, method)
-                    stats["total_candidates"] += len(files)
+                    # total_candidates is counted per training-unit variant
+                    # inside the loop below (a language file can spawn several
+                    # country-level candidates).
                     logger.info(
-                        "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Candidates found: %d",
+                        "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Candidate files found: %d",
                         model_name,
                         feature_type,
                         dataset,
@@ -756,12 +846,13 @@ def main() -> None:
                     )
 
                     for idx, file_info in enumerate(files, start=1):
-                        global_candidates_seen += 1
                         lang = file_info["lang"]
                         target = file_info["target"]
-                        # BoW has group (country or lang), embeddings don't
+                        # BoW group comes from its own feature files (its
+                        # vocabulary is group-dependent); embedding/BERT files
+                        # are language-level and get country variants below.
                         group = file_info.get("group", lang)
-                        n_test = count_y_rows(file_info.get("test_y"))
+                        n_test_full = count_y_rows(file_info.get("test_y"))
                         if idx == 1 or idx % 20 == 0 or idx == len(files):
                             logger.info(
                                 "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Progress %d/%d: group=%s, lang=%s, target=%s",
@@ -769,90 +860,117 @@ def main() -> None:
                                 idx, len(files), group, lang, target,
                             )
                         try:
+                            # ---- Build training-unit variants (axis B) ------
+                            # Each variant = (group_label, group_mode, X, y, n_test)
                             if path_schema == "bow":
-                                X_train, y_train = load_bow_data(file_info["train_x"], file_info["train_y"])
+                                X_all, y_all, _train_ids = load_bow_data(
+                                    file_info["train_x"], file_info["train_y"]
+                                )
+                                bow_mode = "country" if "country" in feature_type else "language"
+                                if bow_mode not in group_modes:
+                                    continue
+                                variants = [(group, bow_mode, X_all, y_all, n_test_full)]
                             else:
-                                X_train, y_train = load_embedding_data(file_info["train_x"], file_info["train_y"])
+                                X_all, y_all, train_ids = load_embedding_data(
+                                    file_info["train_x"], file_info["train_y"]
+                                )
+                                variants = []
+                                if "language" in group_modes:
+                                    variants.append((lang, "language", X_all, y_all, n_test_full))
+                                if "country" in group_modes:
+                                    cmap = country_maps.get(dataset, {})
+                                    if cmap:
+                                        train_countries = np.array(
+                                            [cmap.get(d) for d in train_ids], dtype=object
+                                        )
+                                        test_countries = [
+                                            cmap.get(d)
+                                            for d in read_y_doc_ids(file_info.get("test_y"))
+                                        ]
+                                        for c in sorted({c for c in train_countries if c}):
+                                            mask = train_countries == c
+                                            n_test_c = sum(1 for tc in test_countries if tc == c)
+                                            variants.append(
+                                                (c, "country", X_all[mask], y_all[mask], n_test_c)
+                                            )
 
-                            n_train = int(len(y_train))
-                            n_total = n_train + n_test
-                            train_cov = (n_train / n_total) if n_total > 0 else np.nan
-                            has_var = len(np.unique(y_train)) > 1
-                            pass_min = n_train >= args.min_train_samples
+                            for group_label, group_mode, X_train, y_train, n_test in variants:
+                                global_candidates_seen += 1
+                                stats["total_candidates"] += 1
 
-                            # Base row for all cases
-                            base_row = {
-                                "model": model_name,
-                                "feature_type": feature_type,
-                                "dataset": dataset,
-                                "method": method,
-                                "chunking_mode": file_info.get("chunking_mode"),
-                                "group": group,
-                                "language": lang,
-                                "target_ches": target,
-                                "n_train_samples": n_train,
-                                "n_test_samples": n_test,
-                                "n_total_docs": n_total,
-                                "train_coverage": train_cov,
-                            }
+                                n_train = int(len(y_train))
+                                n_total = n_train + n_test
+                                train_cov = (n_train / n_total) if n_total > 0 else np.nan
+                                has_var = len(np.unique(y_train)) > 1
+                                pass_min = n_train >= args.min_train_samples
 
-                            # Screening rule 1: skip very small training sets.
-                            if not pass_min:
-                                stats["skipped_too_few_samples"] += 1
+                                # Base row for all cases
+                                base_row = {
+                                    "model": model_name,
+                                    "feature_type": feature_type,
+                                    "dataset": dataset,
+                                    "method": method,
+                                    "chunking_mode": file_info.get("chunking_mode"),
+                                    "group_mode": group_mode,
+                                    "group": group_label,
+                                    "language": lang,
+                                    "target_ches": target,
+                                    "n_train_samples": n_train,
+                                    "n_test_samples": n_test,
+                                    "n_total_docs": n_total,
+                                    "train_coverage": train_cov,
+                                }
+
+                                # Screening rule 1: skip very small training sets.
+                                if not pass_min:
+                                    stats["skipped_too_few_samples"] += 1
+                                    result_rows.append({
+                                        **base_row,
+                                        "rmse_mean": np.nan, "rmse_std": np.nan,
+                                        "mae_mean": np.nan, "mae_std": np.nan,
+                                        "medianae_mean": np.nan, "medianae_std": np.nan,
+                                        "r2_mean": np.nan, "r2_std": np.nan,
+                                        "n_samples": n_train, "n_features": np.nan,
+                                        "eligible_for_cv": False, "skip_reason": "too_few_samples",
+                                    })
+                                    continue
+
+                                # Screening rule 2: regression needs variation in target.
+                                if not has_var:
+                                    stats["skipped_constant_target"] += 1
+                                    result_rows.append({
+                                        **base_row,
+                                        "rmse_mean": np.nan, "rmse_std": np.nan,
+                                        "mae_mean": np.nan, "mae_std": np.nan,
+                                        "medianae_mean": np.nan, "medianae_std": np.nan,
+                                        "r2_mean": np.nan, "r2_std": np.nan,
+                                        "n_samples": n_train, "n_features": np.nan,
+                                        "eligible_for_cv": False, "skip_reason": "constant_target",
+                                    })
+                                    continue
+
+                                # Eligible candidate: run repeated CV.
+                                cv_res = evaluate_model_cv(
+                                    model_name=model_name,
+                                    X=X_train,
+                                    y=y_train,
+                                    cv_config=cv_config,
+                                    random_state=args.random_state,
+                                )
+                                stats["evaluated"] += 1
+
                                 result_rows.append({
                                     **base_row,
-                                    "rmse_mean": np.nan, "rmse_std": np.nan,
-                                    "mae_mean": np.nan, "mae_std": np.nan,
-                                    "medianae_mean": np.nan, "medianae_std": np.nan,
-                                    "r2_mean": np.nan, "r2_std": np.nan,
-                                    "n_samples": n_train, "n_features": np.nan,
-                                    "eligible_for_cv": False, "skip_reason": "too_few_samples",
+                                    **cv_res,
+                                    "eligible_for_cv": True,
+                                    "skip_reason": None,
                                 })
                                 logger.info(
-                                    "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Skipped (too_few_samples): lang=%s, target=%s, n_train=%d",
-                                    model_name, feature_type, dataset, method, lang, target, n_train,
+                                    "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Evaluated: group=%s(%s), target=%s, RMSE=%.4f, R2=%.4f",
+                                    model_name, feature_type, dataset, method,
+                                    group_label, group_mode, target,
+                                    cv_res["rmse_mean"], cv_res["r2_mean"],
                                 )
-                                continue
-
-                            # Screening rule 2: regression needs variation in target.
-                            if not has_var:
-                                stats["skipped_constant_target"] += 1
-                                result_rows.append({
-                                    **base_row,
-                                    "rmse_mean": np.nan, "rmse_std": np.nan,
-                                    "mae_mean": np.nan, "mae_std": np.nan,
-                                    "medianae_mean": np.nan, "medianae_std": np.nan,
-                                    "r2_mean": np.nan, "r2_std": np.nan,
-                                    "n_samples": n_train, "n_features": np.nan,
-                                    "eligible_for_cv": False, "skip_reason": "constant_target",
-                                })
-                                logger.info(
-                                    "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Skipped (constant_target): lang=%s, target=%s, n_train=%d",
-                                    model_name, feature_type, dataset, method, lang, target, n_train,
-                                )
-                                continue
-
-                            # Eligible candidate: run repeated CV.
-                            cv_res = evaluate_model_cv(
-                                model_name=model_name,
-                                X=X_train,
-                                y=y_train,
-                                cv_config=cv_config,
-                                random_state=args.random_state,
-                            )
-                            stats["evaluated"] += 1
-
-                            result_rows.append({
-                                **base_row,
-                                **cv_res,
-                                "eligible_for_cv": True,
-                                "skip_reason": None,
-                            })
-                            logger.info(
-                                "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Evaluated: lang=%s, target=%s, RMSE=%.4f, R2=%.4f",
-                                model_name, feature_type, dataset, method, lang, target,
-                                cv_res["rmse_mean"], cv_res["r2_mean"],
-                            )
                         except Exception as e:
                             stats["errors"] += 1
                             logger.warning(
@@ -863,9 +981,10 @@ def main() -> None:
                                 "model": model_name, "feature_type": feature_type,
                                 "dataset": dataset, "method": method,
                                 "chunking_mode": file_info.get("chunking_mode"),
+                                "group_mode": None,
                                 "group": group, "language": lang, "target_ches": target,
-                                "n_train_samples": np.nan, "n_test_samples": n_test,
-                                "n_total_docs": n_test if n_test > 0 else np.nan,
+                                "n_train_samples": np.nan, "n_test_samples": n_test_full,
+                                "n_total_docs": n_test_full if n_test_full > 0 else np.nan,
                                 "train_coverage": np.nan,
                                 "rmse_mean": np.nan, "rmse_std": np.nan,
                                 "mae_mean": np.nan, "mae_std": np.nan,
@@ -875,6 +994,124 @@ def main() -> None:
                                 "eligible_for_cv": False, "skip_reason": "error",
                             })
                             continue
+
+                    # ---- Pooled (multilingual) candidates ------------------
+                    # One candidate per target, concatenating every language's
+                    # rows. Shared-space features = real candidates; unaligned
+                    # static/ALC features = negative controls (see
+                    # SHARED_SPACE_FEATURES note). BoW excluded (union-vocab
+                    # dimensionality explosion).
+                    if "pooled" in group_modes and path_schema != "bow":
+                        pooled_groups: Dict[tuple, List[Dict]] = {}
+                        for fi in files:
+                            key = (fi["target"], fi.get("chunking_mode"))
+                            pooled_groups.setdefault(key, []).append(fi)
+
+                        for (target, chunking_mode), lang_files in sorted(pooled_groups.items()):
+                            if len(lang_files) < 2:
+                                continue  # pooling a single language = language mode
+                            global_candidates_seen += 1
+                            stats["total_candidates"] += 1
+                            try:
+                                x_parts, y_parts = [], []
+                                n_test = 0
+                                for fi in lang_files:
+                                    Xp, yp, _ = load_embedding_data(fi["train_x"], fi["train_y"])
+                                    x_parts.append(Xp)
+                                    y_parts.append(yp)
+                                    n_test += count_y_rows(fi.get("test_y"))
+                                X_train = np.vstack(x_parts)
+                                y_train = np.concatenate(y_parts)
+
+                                n_train = int(len(y_train))
+                                n_total = n_train + n_test
+                                base_row = {
+                                    "model": model_name,
+                                    "feature_type": feature_type,
+                                    "dataset": dataset,
+                                    "method": method,
+                                    "chunking_mode": chunking_mode,
+                                    "group_mode": "pooled",
+                                    "group": "pooled",
+                                    "language": "multi",
+                                    # True = genuine pooled candidate;
+                                    # False = negative control (unaligned spaces)
+                                    "shared_space": feature_type in SHARED_SPACE_FEATURES,
+                                    "target_ches": target,
+                                    "n_train_samples": n_train,
+                                    "n_test_samples": n_test,
+                                    "n_total_docs": n_total,
+                                    "train_coverage": (n_train / n_total) if n_total > 0 else np.nan,
+                                }
+
+                                if n_train < args.min_train_samples:
+                                    stats["skipped_too_few_samples"] += 1
+                                    result_rows.append({
+                                        **base_row,
+                                        "rmse_mean": np.nan, "rmse_std": np.nan,
+                                        "mae_mean": np.nan, "mae_std": np.nan,
+                                        "medianae_mean": np.nan, "medianae_std": np.nan,
+                                        "r2_mean": np.nan, "r2_std": np.nan,
+                                        "n_samples": n_train, "n_features": np.nan,
+                                        "eligible_for_cv": False, "skip_reason": "too_few_samples",
+                                    })
+                                    continue
+                                if len(np.unique(y_train)) <= 1:
+                                    stats["skipped_constant_target"] += 1
+                                    result_rows.append({
+                                        **base_row,
+                                        "rmse_mean": np.nan, "rmse_std": np.nan,
+                                        "mae_mean": np.nan, "mae_std": np.nan,
+                                        "medianae_mean": np.nan, "medianae_std": np.nan,
+                                        "r2_mean": np.nan, "r2_std": np.nan,
+                                        "n_samples": n_train, "n_features": np.nan,
+                                        "eligible_for_cv": False, "skip_reason": "constant_target",
+                                    })
+                                    continue
+
+                                cv_res = evaluate_model_cv(
+                                    model_name=model_name,
+                                    X=X_train,
+                                    y=y_train,
+                                    cv_config=cv_config,
+                                    random_state=args.random_state,
+                                )
+                                stats["evaluated"] += 1
+                                result_rows.append({
+                                    **base_row,
+                                    **cv_res,
+                                    "eligible_for_cv": True,
+                                    "skip_reason": None,
+                                })
+                                logger.info(
+                                    "[Model=%s][Feature=%s][Dataset=%s][Method=%s] Evaluated POOLED: target=%s, n=%d langs=%d, RMSE=%.4f, R2=%.4f",
+                                    model_name, feature_type, dataset, method,
+                                    target, n_train, len(lang_files),
+                                    cv_res["rmse_mean"], cv_res["r2_mean"],
+                                )
+                            except Exception as e:
+                                stats["errors"] += 1
+                                logger.warning(
+                                    "Pooled error [%s/%s/%s/%s/%s]: %s",
+                                    model_name, feature_type, dataset, method, target, e,
+                                )
+                                result_rows.append({
+                                    "model": model_name, "feature_type": feature_type,
+                                    "dataset": dataset, "method": method,
+                                    "chunking_mode": chunking_mode,
+                                    "group_mode": "pooled",
+                                    "group": "pooled", "language": "multi",
+                                    "target_ches": target,
+                                    "n_train_samples": np.nan, "n_test_samples": np.nan,
+                                    "n_total_docs": np.nan, "train_coverage": np.nan,
+                                    "rmse_mean": np.nan, "rmse_std": np.nan,
+                                    "mae_mean": np.nan, "mae_std": np.nan,
+                                    "medianae_mean": np.nan, "medianae_std": np.nan,
+                                    "r2_mean": np.nan, "r2_std": np.nan,
+                                    "n_samples": np.nan, "n_features": np.nan,
+                                    "eligible_for_cv": False, "skip_reason": "error",
+                                })
+                                continue
             logger.info(
                 "[Model=%s][Feature=%s] Completed. total=%d, evaluated=%d, skipped_small=%d, skipped_constant=%d, errors=%d",
                 model_name,
@@ -896,7 +1133,7 @@ def main() -> None:
 
         # Coverage summary from results_df
         coverage_summary = (
-            results_df.groupby(["model", "feature_type", "method", "chunking_mode"], dropna=False)
+            results_df.groupby(["model", "feature_type", "method", "chunking_mode", "group_mode"], dropna=False)
             .agg(
                 n_candidates=("eligible_for_cv", "size"),
                 n_eligible_cv=("eligible_for_cv", "sum"),
@@ -911,7 +1148,7 @@ def main() -> None:
         # Performance summary from eligible candidates only
         perf_summary = (
             results_df[results_df["eligible_for_cv"] == True]
-            .groupby(["model", "feature_type", "method", "chunking_mode"], dropna=False)
+            .groupby(["model", "feature_type", "method", "chunking_mode", "group_mode"], dropna=False)
             .agg(
                 n_evaluated=("rmse_mean", "size"),
                 rmse_mean_avg=("rmse_mean", "mean"),
@@ -924,7 +1161,7 @@ def main() -> None:
 
         feature_method_summary = coverage_summary.merge(
             perf_summary,
-            on=["model", "feature_type", "method", "chunking_mode"],
+            on=["model", "feature_type", "method", "chunking_mode", "group_mode"],
             how="left",
         )
         feature_method_summary["n_skipped"] = (

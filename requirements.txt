@@ -5,8 +5,6 @@ pyreadr
 scipy
 scikit-learn
 PyICU
-stopwordsiso
-snowballstemmer
 pyarrow
 fasttext
 certifi
