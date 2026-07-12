@@ -567,6 +567,15 @@ def main():
             for lang in languages:
                 print(f"[ManifestoBERTa] Language: {lang}")
 
+                # Resume marker: a fully-saved (dataset, chunking, lang) pass
+                # writes .complete below; on restart it is skipped so a killed
+                # GPU job (the full grid needs ~20h+) continues where it died
+                # instead of starting over.
+                marker = OUTPUT_DIR / dataset_name / chunking_mode / lang / ".complete"
+                if marker.exists():
+                    print(f"  [ManifestoBERTa] {lang}: already complete — skipped (resume)")
+                    continue
+
                 data_subset = dataset1[dataset1["language_norm"] == lang].copy()
                 if data_subset.empty:
                     continue
@@ -701,6 +710,11 @@ def main():
                                 X=X_test,
                             )
 
+                # All poolings for this (dataset, chunking, lang) saved —
+                # mark complete for resume.
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+
                 # Free TF-IDF cache
                 if tfidf_cache is not None:
                     del tfidf_cache
@@ -710,9 +724,19 @@ def main():
                 if torch.cuda.is_available():
                     torch.cuda.empty_cache()
 
-    # Save summary
+    # Save summary (merged across resume runs: skipped languages contributed
+    # no rows this run, so never overwrite their existing rows)
+    summary_path = OUTPUT_DIR / "train_test_summary.csv"
     summary_df = pd.DataFrame(summary_rows)
-    summary_df.to_csv(OUTPUT_DIR / "train_test_summary.csv", index=False)
+    if not summary_df.empty and summary_path.exists():
+        keys = ["feature_type", "dataset", "chunking_mode", "language", "pooling", "target_ches"]
+        old = pd.read_csv(summary_path)
+        summary_df = (
+            pd.concat([old, summary_df], ignore_index=True)
+            .drop_duplicates(subset=keys, keep="last")
+        )
+    if not summary_df.empty:
+        summary_df.to_csv(summary_path, index=False)
 
     print(f"\n[ManifestoBERTa] Done! Output saved to {OUTPUT_DIR}")
 
