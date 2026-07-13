@@ -29,7 +29,9 @@ Output files:
 """
 
 import argparse
+import json
 import logging
+import time
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
@@ -690,6 +692,7 @@ def evaluate_model_cv(
         "neg_medianae": "neg_median_absolute_error",
         "r2": "r2",
     }
+    t0 = time.perf_counter()
     out = cross_validate(
         model,
         X,
@@ -700,10 +703,35 @@ def evaluate_model_cv(
         return_train_score=False,
         error_score=np.nan,
     )
+    fit_seconds = time.perf_counter() - t0
     # Folds that failed to fit produce NaN scores (error_score above). Count
     # them explicitly and average over the successful folds only, so a partial
     # failure is visible in the output instead of silently NaN-ing the metrics.
     n_failed_folds = int(np.isnan(out["test_neg_rmse"]).sum())
+
+    # Per-fold RMSE (JSON list, fold order = RepeatedKFold order, which is
+    # identical across candidates thanks to the fixed cv random_state): the
+    # mean/std alone cannot support PAIRED candidate comparisons — fold-level
+    # values allow matched significance tests in the analysis stage.
+    fold_rmse = json.dumps([
+        None if np.isnan(v) else round(float(-v), 6)
+        for v in out["test_neg_rmse"]
+    ])
+
+    # For CV-regularized linear models, record the alpha selected on the FULL
+    # training data (one extra cheap fit): diagnoses how much shrinkage each
+    # representation needs under p >> n. (Not extracted per fold — that would
+    # require return_estimator=True, which keeps 25 fitted models in memory
+    # and is prohibitive for the tree ensembles sharing this code path.)
+    chosen_alpha = np.nan
+    if model_name in ("ridge", "lasso", "elasticnet"):
+        try:
+            full_fit = spec.builder(random_state).fit(X, y)
+            est = full_fit[-1] if hasattr(full_fit, "__getitem__") else full_fit
+            chosen_alpha = float(getattr(est, "alpha_", np.nan))
+        except Exception:
+            pass
+
     return {
         "rmse_mean": -np.nanmean(out["test_neg_rmse"]),
         "rmse_std": np.nanstd(out["test_neg_rmse"]),
@@ -716,6 +744,10 @@ def evaluate_model_cv(
         "n_failed_folds": n_failed_folds,
         "n_samples": int(X.shape[0]),
         "n_features": int(X.shape[1]),
+        "y_train_std": float(np.nanstd(y)),
+        "fit_seconds": round(fit_seconds, 3),
+        "chosen_alpha": chosen_alpha,
+        "fold_rmse": fold_rmse,
     }
 
 

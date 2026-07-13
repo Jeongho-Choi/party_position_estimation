@@ -302,7 +302,13 @@ One row per candidate; includes:
 - coverage (`train_coverage`)
 - CV metrics (`rmse`, `mae`, `medianae`, `r2`; means/stds computed over
   successful folds only)
+- `fold_rmse` (JSON list of the 25 per-fold RMSEs; fold order is identical
+  across candidates via the fixed CV seed -> enables PAIRED significance
+  tests between candidates)
 - `n_failed_folds` (folds that errored during CV; 0 for clean evaluations)
+- diagnostics: `n_features`, `y_train_std` (for scale-normalized comparison),
+  `fit_seconds` (practical-cost axis), `chosen_alpha` (full-train CV-selected
+  alpha for ridge/lasso/elasticnet; NaN for other models)
 - screening flags (`eligible_for_cv`, `skip_reason`)
 
 ### `model_feature_method_summary.csv`
@@ -1106,3 +1112,36 @@ by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
   retired-feature sweep are all CLEAN; language-domain note — BoW filenames
   carry full language names while embedding/BERT carry ISO codes (join via a
   name<->ISO map in any cross-family analysis).
+
+### 2026-07-12 (Claude, part 21) — appendix design finalized (author decisions)
+The appendix asks ONE question: can end-to-end approaches beat the main
+modular design (frozen representation -> task-2 model)?
+- Appendix A — end-to-end fine-tuning (the original appendix candidate):
+  XLM-R-large + regression head, text -> CHES directly, same CV protocol as
+  Stage 2; pairs with the frozen XLM-R rows (isolates task-specific
+  representation learning).
+- Appendix B — generative LLM direct scoring, two rungs only:
+  B1 zero-shot; B2 few-shot with country-year CHES anchors (other parties'
+  scores as in-context calibration — full-manifesto examples don't fit
+  context). B3 (LLM fine-tuning) EXCLUDED (author decision 2026-07-12;
+  Appendix A already covers the fine-tuning paradigm).
+- Models: GPT + Claude (both, versioned API ids, temperature 0, prompts and
+  raw outputs released) + Llama-3.1 on Argon as the open reproducible model.
+- Contamination control is B's core contribution: run masked (party names /
+  proper nouns stripped) vs unmasked, plus an obscure-party subsample —
+  separates reading from memorization.
+- Scope discipline: labeled docs only (924); a FEW core targets mixing
+  axes Stage 2 shows to be well- and poorly-predicted (pick after Stage-2
+  results); evaluation against the pipeline's out-of-fold predictions on
+  the same documents.
+
+### 2026-07-12 (Claude, part 22) — Stage-2 output enriched for the analysis stage
+Added to model_results_all.csv BEFORE the first Stage-2 run (author request:
+"is what we record sufficient?"): fold_rmse (25 per-fold values as JSON —
+paired tests between candidates were impossible from mean/std alone),
+y_train_std, fit_seconds, chosen_alpha (full-train refit for the penalized
+linear models only; per-fold extraction would hold 25 fitted ensembles in
+memory). Smoke-tested across all model families. OOF prediction export
+deliberately NOT added: saving it for every candidate is tens of GB; the
+selected few combos regenerate OOF in Stage 3 (appendix-B comparison uses
+those).
