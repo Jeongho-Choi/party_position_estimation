@@ -1271,3 +1271,36 @@ STAGE-3 DESIGN (to implement):
   for all docs with text + OOF export + conformal intervals + packaging)
   and stage3_validate.py (leave-one-country-out, temporal holdout, external
   benchmark correlations).
+
+### 2026-12-06 (Claude, part 27) — Argon jobs submitted + stage3_final.py
+- Code synced to Argon (rsync -e "ssh -p 40"; the Stage-3 scripts, updated
+  BERT scripts/jobs, and the gitignored rm/stage3/selection.csv). Jobs
+  submitted with the new code: 6866965 manifestoberta_embed (addendum,
+  PPE_INCLUDE_UNLABELED_LANGS=1) and 6866966 stage3_tune. A pre-sync
+  submission (6866951) ran the old script (no addendum flag = would no-op)
+  and was qdel'ed.
+- NEW `code/stage3_final.py` (design item 5; runs on Argon AFTER tuning +
+  addendum finish): per target — OOF predictions (RepeatedKFold 5x5 rs=42,
+  mean/std over the 5 repeats), CV-conformal intervals (finite-sample
+  corrected quantile of |OOF residuals|, default alpha=.10), refit on all
+  labeled docs, predictions for EVERY doc with features; exports
+  predictions_wide/long, oof_predictions (appendix-B baseline), and
+  target_codebook (params, skill, reliability flag high>=.25/moderate>=.10).
+- Two methodological points fixed during smoke testing:
+  (a) OOF re-runs the full TUNING PROCEDURE inside each fold (RidgeCV fine
+      grid / GridSearchCV via stage3_tune builders) instead of replaying the
+      full-train parameters — replaying both leaks (params were selected on
+      data including each fold's test rows) and mis-states the procedure's
+      error; the deployed model still uses the full-train params (gbrt tree
+      count = the recorded early-stop count, no re-early-stopping).
+  (b) The script loads ONE feature matrix per pooling from a reference
+      target (vectors are identical across targets for a frozen encoder) —
+      a verify_feature_consistency spot check guards the assumption against
+      partially regenerated feature trees (an initial smoke fixture that
+      violated it produced exactly the silent failure the guard now catches:
+      predictions at dummy-level RMSE with no error raised).
+- Smoke chain (tune -> final) validated on a corrected synthetic fixture:
+  OOF RMSE matches the nested-CV estimate (gbrt 1.89 vs 1.98, ridge 0.51 vs
+  0.51); 90% conformal intervals cover 94.6% (conservative, as expected).
+- Still to implement: stage3_validate.py (LOCO, temporal holdout, external
+  benchmarks — V-Party / Global Party Survey files not yet in source_data).
