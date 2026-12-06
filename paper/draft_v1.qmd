@@ -58,11 +58,10 @@ keywords: [party positions, text as data, expert surveys, transformers, benchmar
 Draft v1 — 2026-12-06. Target: Political Analysis / PSRM, ~10,000 words.
 Stage-3 numbers still computing on the cluster appear as bracketed
 All Stage-3 placeholders are resolved with real numbers (S3-TUNE,
-S3-LOCO, S3-TEMP, S3-FINAL, S3-EXT). External validation uses GPS via
-the PartyFacts crosswalk (code/build_benchmark_links.py); a V-Party
-replication needs the form-gated download from v-dem.net dropped into
-source_data/external/raw/ and a rerun of that script + the external
-module.
+S3-LOCO, S3-TEMP, S3-FINAL, S3-EXT). External validation: GPS +
+V-Party via the PartyFacts crosswalk (code/build_benchmark_links.py;
+OOF-corrected correlations in rm/stage3/validation/
+external_correlations_oof.csv).
 Citations are plain-text author-year for now; references.bib does not
 exist yet — build it from paper/lit/ before switching to @citekeys.
 -->
@@ -177,13 +176,14 @@ split-conformal prediction intervals for every manifesto with text —
 extending expert-survey coverage from 924 labeled party-years to 2,254
 within CHES countries (2.4×) and 3,289 including countries CHES never
 surveyed (3.6×), with verified 90% conformal coverage and a reliability
-flag derived from the benchmark itself. Validation against an
-independent global expert survey (the Global Party Survey) assesses
-the scores precisely where extrapolation is least certain: text-based
-scores recover about 88% of the agreement two expert panels achieve
-with each other inside CHES's coverage, and retain positive but
-attenuated correlations (median *r* = 0.40) in countries no expert
-survey we train on has ever scored.
+flag derived from the benchmark itself. Validation against two
+independent global expert surveys (the Global Party Survey and
+V-Party) assesses the scores precisely where extrapolation is least
+certain: text-based scores recover roughly 88–90% of the agreement
+two expert panels achieve with each other inside CHES's coverage,
+and in never-surveyed countries the core ideological axes keep real
+signal (economic left–right *r* ≈ 0.55) while issue-specific
+dimensions degrade — a selectivity the reliability flags encode.
 
 Section 2 situates the design in the scaling, embedding, transformer,
 and expert-survey literatures. Section 3 details data and design.
@@ -748,35 +748,39 @@ therefore retrain as new CHES waves arrive; the pipeline is cheap
 enough that this is a non-issue.
 
 **External benchmarks.** The hardest question is whether scores mean
-anything in countries CHES never surveyed. We link predictions to the
-Global Party Survey (Norris 2020) — an independent expert survey with
-global coverage, fielded in late 2019 — through the Party Facts
-crosswalk (Döring and Regel 2019): 335 parties across 60 countries
-match a manifesto within six years of GPS fieldwork, over eight
-construct pairs the GPS codebook itself flags as CHES-equivalent
-(economic left–right, social values, immigration, spending–taxation,
-environment, nationalism, women's rights, ethnic-minority rights).
-Within CHES countries — using out-of-fold predictions for labeled
-documents, so nothing is correlated with its own training signal —
-text-based scores correlate with GPS at *r* = 0.71–0.83 (median
-0.77). The interpretive anchor is that CHES and GPS, two expert
-surveys measuring the same constructs, agree with each other at
-median *r* = 0.88 on the same parties: the text-only scores recover
-about 88% of the agreement that two independent expert panels
-achieve. In never-surveyed countries the correlations remain positive
-on all eight pairs but attenuate to *r* = 0.27–0.54 (median 0.40),
-strongest for economic left–right (0.54) and spending–taxation
-(0.53), weakest for nationalism (0.27). Two mechanisms plausibly
-share responsibility — genuine transfer degradation outside the
-training distribution, and lower GPS reliability where its own expert
-coverage is thin — and we cannot separate them; the practical
-reading is that extrapolated scores carry real but coarse signal,
-fit for ordering party systems and locating party families, not for
-fine-grained comparisons. This is precisely what the reliability
-flags communicate. (V-Party, Lührmann et al. 2020, links through the
-same crosswalk and offers an election-level replication; its
-form-gated distribution kept it out of this draft, and it is reported
-with the dataset release.)
+anything in countries CHES never surveyed. We link predictions to two
+independent global expert surveys through the Party Facts crosswalk
+(Döring and Regel 2019): the Global Party Survey (Norris 2020), a
+late-2019 cross-section matched to the nearest manifesto within six
+years (335 parties, 60 countries, eight construct pairs the GPS
+codebook itself flags as CHES-equivalent), and V-Party (Lührmann et
+al. 2020), whose election-level observations match 2,453 manifestos
+at a median year gap of zero (four verified construct pairs). All
+correlations use out-of-fold predictions for labeled documents, so
+nothing is correlated with its own training signal.
+
+Within CHES countries, text-based scores converge strongly with both
+surveys: *r* = 0.71–0.83 against GPS (median 0.77) and *r* = 0.80 for
+economic left–right against V-Party (n = 1,494). The interpretive
+anchor is expert-to-expert agreement on the same parties: CHES agrees
+with GPS at median *r* = 0.88 and with V-Party's economic left–right
+at 0.89 — so the text-only scores recover roughly 88–90% of the
+agreement that two independent expert panels achieve with each
+other. In never-surveyed countries, transfer is real but selective.
+General ideological dimensions travel: economic left–right holds at
+*r* = 0.54 (GPS) and 0.56 (V-Party, n = 653), spending–taxation at
+0.53, LGBTQ rights at 0.53. Issue-specific dimensions do not:
+immigration policy and religious principles collapse to *r* ≈ 0.12
+against V-Party, whose matches reach deep into decades and party
+systems where these CHES-defined issue dimensions are not organized
+the same way. Three mechanisms plausibly share responsibility —
+genuine transfer degradation, lower benchmark reliability where
+expert coverage is thin, and construct drift outside the European
+party space — and we cannot separate them. The practical reading:
+extrapolated scores order party systems and locate party families on
+the core ideological axes, but issue-position scores should not be
+used outside surveyed regions without local validation. This is
+precisely what the reliability flags communicate.
 
 ## Calibrated scores with conformal intervals
 
@@ -1065,9 +1069,9 @@ Lowe, W., Benoit, K., Mikhaylov, S., & Laver, M. (2011). Scaling policy
 preferences from coded political texts. *Legislative Studies Quarterly,
 36*(1), 123–155.
 
-Lührmann, A., Düpont, N., Higashijima, M., et al. (2020). Varieties of
-Party Identity and Organization (V-Party) Dataset V1. V-Dem Project.
-https://doi.org/10.23696/vpartydsv1
+Lührmann, A., Düpont, N., Higashijima, M., et al. (2022). Varieties of
+Party Identity and Organization (V-Party) Dataset V2. V-Dem Project.
+https://doi.org/10.23696/vpartydsv2
 
 Marks, G., Hooghe, L., Steenbergen, M. R., & Bakker, R. (2007).
 Crossvalidating data on party positioning on European integration.

@@ -28,8 +28,13 @@ GPS question wording verified against the Feb-2020 codebook):
   GPS V13       (0 NATIONALISM .. 10 multilateralism) -> nationalism (REVERSED)
   GPS V14       (0 pro-womens-rights .. 10 opposed)   -> womens_rights
   GPS V15       (0 pro-minority-rights .. 10 opposed) -> ethnic_minorities
-  V-Party v2pariglef (left .. right, OSP)             -> lrecon
-  (further V-Party pairs: verify in its codebook before adding)
+  V-Party (country-party-date v2, *_osp; anchors from the V2 codebook):
+  v2pariglef (0 far-left .. 6 far-right)              -> lrecon
+  v2paimmig  (0 opposes .. 4 supports immigration)    -> immigrate_policy (REV)
+  v2palgbt   (0 opposes .. 4 supports LGBT equality)  -> lgbtq_rights (REV)
+  v2parelig  (0 always invokes religion .. 4 never)   -> religious_principles (REV)
+  (v2pagender measures women in party leadership, not a position: excluded.
+  Reversal is implemented as negation; correlations are scale-invariant.)
 """
 from __future__ import annotations
 
@@ -127,12 +132,24 @@ def main() -> None:
         print("GPS raw file missing — skipped.")
 
     # ---- V-Party (election-level) ----------------------------------------
-    vp_path = next(iter(sorted(RAW.glob("vparty*.csv")) +
-                        sorted(RAW.glob("V-Dem*.csv"))), None)
-    if vp_path is not None:
-        vp = pd.read_csv(vp_path, low_memory=False,
-                         usecols=lambda c: c in {
-                             "v2paid", "year", "v2pariglef", "v2pariglef_osp"})
+    VP_PAIRS = [  # (vparty_osp_column, ches_target, reverse)
+        ("v2pariglef_osp", "lrecon", False),
+        ("v2paimmig_osp", "immigrate_policy", True),
+        ("v2palgbt_osp", "lgbtq_rights", True),
+        ("v2parelig_osp", "religious_principles", True),
+    ]
+    vp_cols = {"v2paid", "year"} | {c for c, _, _ in VP_PAIRS}
+    vp = None
+    rds = sorted(RAW.glob("**/V-Dem-CPD-Party*.rds"))
+    csvs = sorted(RAW.glob("vparty*.csv")) + sorted(RAW.glob("V-Dem*.csv"))
+    if rds:
+        import pyreadr
+        vp = list(pyreadr.read_r(str(rds[0])).values())[0]
+        vp = vp[[c for c in vp.columns if c in vp_cols]]
+    elif csvs:
+        vp = pd.read_csv(csvs[0], low_memory=False,
+                         usecols=lambda c: c in vp_cols)
+    if vp is not None:
         vpf = pf[pf.dataset_key == "vparty"].copy()
         vpf["vparty_id"] = pd.to_numeric(vpf.dataset_party_id, errors="coerce")
         pf2vp = unique_map(vpf, "partyfacts_id", "vparty_id", "pf->vparty")
@@ -147,22 +164,25 @@ def main() -> None:
         merged = merged[merged.ydist <= YEAR_WINDOW]
         merged = (merged.sort_values("ydist")
                         .drop_duplicates("manifesto_id", keep="first"))
-        col = ("v2pariglef_osp" if "v2pariglef_osp" in merged.columns
-               else "v2pariglef")
-        v = pd.to_numeric(merged[col], errors="coerce")
-        ok = v.notna()
-        print(f"V-Party: {ok.sum()} manifesto<->election matches "
-              f"({(merged.group[ok] == 'non_ches_country').sum()} non-CHES)")
-        rows.append(pd.DataFrame({
-            "manifesto_id": merged.manifesto_id[ok],
-            "target_ches": "lrecon",
-            "benchmark_name": f"vparty_{col}",
-            "benchmark_value": v[ok],
-            "group": merged.group[ok],
-        }))
+        print(f"V-Party: {len(merged)} manifesto<->election matches "
+              f"({(merged.group == 'non_ches_country').sum()} non-CHES, "
+              f"median |year gap| "
+              f"{merged.ydist.median():.0f})")
+        for col, target, reverse in VP_PAIRS:
+            v = pd.to_numeric(merged[col], errors="coerce")
+            if reverse:
+                v = -v
+            ok = v.notna()
+            rows.append(pd.DataFrame({
+                "manifesto_id": merged.manifesto_id[ok],
+                "target_ches": target,
+                "benchmark_name": f"vparty_{col}",
+                "benchmark_value": v[ok],
+                "group": merged.group[ok],
+            }))
     else:
         print("V-Party raw file missing — GPS-only links written. "
-              "Download the country-party-date CSV from "
+              "Download the country-party-date file (R .rds or CSV) from "
               "https://v-dem.net/data/v-party-dataset/ into "
               "source_data/external/raw/ and rerun.")
 
