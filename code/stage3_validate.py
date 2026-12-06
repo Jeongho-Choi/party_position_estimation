@@ -214,6 +214,11 @@ def run_temporal(targets: List[str], sel: pd.DataFrame, base_dir: Path,
             "train_end": train_end, "test_start": test_start,
             "n_train": int(tr.sum()), "n_test": int(te.sum()),
         }
+        # Fixed schema: skip rows carry the metric columns as NaN so the
+        # appended CSV never goes ragged (a skip row written first used to
+        # freeze an 8-column header under 13-column evaluated rows).
+        for c in ("rmse", "mae", "mean_error", "r2", "y_test_std"):
+            row[c] = np.nan
         if tr.sum() < MIN_TRAIN or te.sum() == 0:
             row["skip_reason"] = ("too_few_train" if tr.sum() < MIN_TRAIN
                                   else "no_test_docs")

@@ -114,8 +114,12 @@ md_table(t2, ("Mean skill (1 − RMSE/RMSE~dummy~, averaged over the 73 "
 
 # ---- Figure 1: paired deltas ----------------------------------------------
 def paired(f_treat: str, f_ctrl: str) -> pd.Series:
-    a = g[g.feature_type == f_treat].set_index(["model"] + KEY).rmse_mean
-    b = g[g.feature_type == f_ctrl].set_index(["model"] + KEY).rmse_mean
+    # dummy_mean excluded: its predictions ignore the features, so its RMSE
+    # is identical across representations and every dummy pair is an exact
+    # zero that deflates the win rate (external review 2026-12-06).
+    nd = g[g.model != "dummy_mean"]
+    a = nd[nd.feature_type == f_treat].set_index(["model"] + KEY).rmse_mean
+    b = nd[nd.feature_type == f_ctrl].set_index(["model"] + KEY).rmse_mean
     j = pd.concat([a.rename("t"), b.rename("c")], axis=1, join="inner")
     return (j.c - j.t).dropna()   # >0: treatment better (lower RMSE)
 

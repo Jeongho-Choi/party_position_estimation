@@ -1,0 +1,172 @@
+---
+title: "LLM 참조군(reference arm) 설계 — 사전 등록"
+subtitle: "실행 여부 결정: 12/13 (grouped CV 결과 확인 후) · 집필: 12/20 v2 이후"
+date: today
+format:
+  pdf:
+    pdf-engine: xelatex
+    mainfont: "Apple SD Gothic Neo"
+    sansfont: "Apple SD Gothic Neo"
+    toc: true
+    toc-title: "차례"
+    number-sections: true
+    geometry:
+      - margin=23mm
+    fontsize: 10.5pt
+    linestretch: 1.25
+lang: ko
+---
+
+# 왜 이 문서인가
+
+LLM 비교를 돌리기 **전에** 각 결과 시나리오의 결론을 적어둔다(사전 등록).
+돌려보고 나서 결론을 끼워 맞추는 것을 방지하고, 특히 "LLM이 다 이기는 경우"에
+논문이 어떻게 바뀌는지를 미리 합의해두기 위함이다.
+
+실행 코드: `code/llm_scoring.py` · 프롬프트: `code/llm_prompts/*.txt`
+(§4에서 한 줄씩 해설).
+
+# 설계
+
+## 무엇을 비교하나
+
+- **표본**: 라벨+텍스트가 있는 924개 매니페스토 전부 (우리 훈련셋과 동일).
+- **타겟 7개**: flagship 5개(lrgen, lrecon, galtan, eu_position,
+  immigrate_policy) + **경계 타겟 2개(eu_dissent, lrecon_blur)**.
+  경계 타겟을 넣는 이유: "dissent는 텍스트에 없다"가 **텍스트의 한계**인지
+  **우리 파이프라인의 한계**인지를 가르는 유일한 검증. LLM도 못 맞추면
+  텍스트의 한계(우리 경계선 주장 강화), LLM이 맞추면 파이프라인의 한계
+  (경계선 주장 철회).
+- **기준선**: 같은 924개 문서에 대한 우리 Stage-3 **OOF 예측**
+  (`rm/stage3/oof_predictions.csv`). LLM은 훈련이 없으므로 모든 문서가
+  테스트 문서이고, OOF도 정직한 out-of-sample 수치이므로 이 비교는
+  방법론적으로 깨끗하다. 단, grouped CV가 primary 프로토콜로 바뀌면
+  기준선도 grouped-CV OOF로 교체한다.
+- **지표**: Pearson r **과** RMSE 둘 다. zero-shot 점수는 척도 보정이 안
+  되어 있어 RMSE가 불리하게 나올 수 있으므로 r이 일차 지표, few-shot은
+  둘 다 대등하게.
+
+## 두 변형 (rung)
+
+- **B1 zero-shot**: 매니페스토 + 척도 정의만.
+- **B2 few-shot (앵커 보정)**: 같은 나라 ±4년 내 **다른** 정당들의 실제
+  CHES 점수를 최대 8개 예시로 제공. **누출 방지 규칙(핵심)**: 대상 정당은
+  **모든 연도에서** 앵커에서 제외 — party-grouped CV와 동일한 규칙.
+  같은 정당의 다른 해 점수를 주는 것은 정답을 주는 것과 같다.
+
+## 오염 프로브는 비교형(comparative)이어야 한다
+
+무명 정당은 암기와 무관하게 원래 어렵다(전문가 합의도 낮고 문서도 짧음).
+따라서 **LLM의 낙폭 단독으로는 아무것도 식별하지 못한다.** 설계:
+
+1. **마스킹을 양쪽 모두에 적용**: 정당명·약칭을 `[PARTY]`로 치환한 동일
+   텍스트를 (a) LLM에 다시 채점시키고, (b) ManifestoBERTa로 다시 임베딩해
+   우리 파이프라인도 같은 마스킹 텍스트로 재평가한다(Argon GPU 소작업).
+   - 부수 효과: 마스킹 후 **우리** 모델 성능이 떨어지면 그것 자체가
+     정당-정체성 학습의 증거 → grouped CV 결과와 교차 검증된다.
+2. **무명 정당 서브샘플**: 동일 서브샘플에서 LLM 낙폭 vs 파이프라인 낙폭을
+   나란히 보고. 식별되는 것은 **낙폭의 차이**(difference-in-drops)다.
+   - 조작적 정의(12/13 확정): CHES 단일 wave에만 등장 + corpus 내 매니페스토
+     1개 이하. 후보 대안: GPS 미수록 정당.
+3. 전면 오염 감사(체계적 마스킹 수준 변화, 모델 세대별 비교)는 **Paper 3**.
+   여기서는 위 두 가지만 — 본문에서는 "상한선 해석의 근거"로만 쓴다.
+
+## 모델
+
+| 모델 | 역할 | 입력 비용/패스 (실측 39.3M tokens, Batch 50% 할인) |
+|---|---|---|
+| claude-opus-5-5 | API 대표 1 | ~$80 |
+| GPT (버전 고정) | API 대표 2 | 단가 미확인 — 실행 결정 시 확인 |
+| Llama (Argon) | 공개·재현 가능 앵커 | GPU 큐 (무료) |
+
+패스 수: B1 + B2 + 마스킹(전체 또는 서브샘플) = 모델당 2~3패스.
+Claude 기준 모델당 $160–240. **총 예산(API 2개): 대략 $350–550.**
+문서 최대 ~457k 토큰(실측)이므로 Claude(1M 컨텍스트)는 전문 그대로,
+컨텍스트가 작은 모델은 `--max-chars`로 절단하고 절단 수를 보고.
+
+재현성: 현행 Claude API는 temperature 파라미터를 받지 않는다(2026-10 API
+버전부터 400). 대신 (a) 모델 id 고정, (b) 프롬프트·원시 출력 전량 공개,
+(c) 공개 가중치 Llama 병행으로 재현성을 확보한다.
+
+# 결과 시나리오와 사전 결론
+
+**시나리오 A — 파이프라인 우위** (LLM r이 우리보다 분명히 낮음):
+본문 §5에 짧은 절 추가. 결론: "제안 파이프라인은 투명·재현가능하면서
+LLM 직접 채점보다 정확하다." 제목·레시피 유지.
+
+**시나리오 B — 동급, 단 프로브에서 LLM 낙폭이 더 큼**:
+결론: "LLM 수치는 읽기+암기의 상한선이다. 마스킹/무명 표본에서 파이프라인은
+유지되고 LLM은 무너진다 → 커버리지 확장(무명·신생·비유럽 정당)이라는 본래
+목적에는 파이프라인이 안전하다." 레시피에 한 항목 추가, 제목 유지.
+Paper 3의 모티베이션이 강해짐.
+
+**시나리오 C — LLM이 마스킹·무명 표본에서도, Llama까지 포함해 분명히 이김**:
+이 경우를 위해 미리 적어둔다.
+
+- 인정할 것: "파인튜닝 인코더 + ridge"는 2026년 기준 "What Works"의 답이
+  **아니다**. 제목의 질문에 대한 답은 "LLM 직접 채점"이 된다.
+- 논문의 재프레이밍: **LLM 평가를 가능하게 하는 벤치마크·측정 인프라
+  논문**으로 전환한다. 살아남는 기여: (1) 공정 비교 프로토콜과 182만 그리드
+  (LLM이 이긴다는 판정 자체가 이 기준선 없이는 성립 불가), (2) 경계선
+  발견(위치 vs dissent/blur — LLM에도 적용되는지가 §결과의 새 축),
+  (3) conformal 구간·신뢰도 플래그·OOF 공개(LLM 감사의 기준선),
+  (4) 비용·재현성 축(문서당 추론 비용, 버전 고정 불가능성).
+- 제목 후보: "What Works — and What to Measure It With" 또는 벤치마크
+  중심 제목으로 교체. §6 레시피는 "파이프라인을 쓰라"에서 "LLM을 쓰되
+  이렇게 검증하라"로 다시 쓴다.
+- 이 경우에도 **과장 금지**: 2026년 모델의 사전학습 오염을 마스킹이 완전히
+  통제한다는 보장은 없다(정책 내용 자체가 보도·위키에 있음). C가 나와도
+  "오염 가능성을 통제한 조건에서도 우위"가 아니라 "현행 프로브로 탐지되는
+  암기 신호 없이 우위"로 서술한다.
+
+판정 규칙(사전): 각 시나리오 판정은 flagship 5개 타겟의 Pearson r 중앙값,
+파이프라인 OOF와의 차이에 대한 문서-수준 부트스트랩 95% CI로.
+"분명히"는 CI가 0을 포함하지 않음을 뜻한다.
+
+# 프롬프트 한 줄 해설 (저자 숙지용)
+
+## system.txt
+
+| 줄 | 왜 이렇게 썼나 |
+|---|---|
+| "assisting political science research" | 역할 고정. 안전 거부 줄이고 과제 맥락 제공 |
+| "score ... using the same scales that expert surveys use" | CHES와 같은 척도임을 선언 — 비교 가능성의 전제 |
+| "Base your scores ONLY on the manifesto text" | 오염 통제의 1차 방어선. 단, 지시만으로 암기를 막을 수 없다는 게 Paper 3의 출발점 — 그래서 마스킹 프로브가 따로 있다 |
+| "Do not translate" | 번역 단계의 정보 손실/시간 낭비 방지. 다국어 모델 전제 |
+| "return null ... instead of guessing" | 추측 강제 방지. null 비율 자체가 결과 지표(특히 dissent/blur) |
+| "single JSON object and nothing else" | 파싱 안정성. 파서는 첫 `{...}` 블록만 읽음 |
+
+## user_zero_shot.txt
+
+| 요소 | 왜 |
+|---|---|
+| Country / Election year | CHES 점수가 나라-해 맥락 의존적(동일 문구도 나라별 의미 다름). 단, 정당명은 주지 않음 — 마스킹 변형과의 차이를 명확히 유지 |
+| `<manifesto>` 태그 + "document text only" | 프롬프트 주입 방지(문서 안 지시문 무시) + 문서 경계 명시 |
+| targets_block (targets.json에서 생성) | 각 타겟의 CHES 공식 정의·극 라벨·척도(주의: eu_position만 1–7, 나머지 0–10). CHES 코드북 문구를 요약한 것 — 제출 전 코드북 원문과 대조할 것 |
+| "exactly these keys" + JSON | 키 누락/추가 방지 |
+
+## user_few_shot.txt 추가분
+
+| 요소 | 왜 |
+|---|---|
+| "OTHER parties ... not among them, and no score of this party in any year" | 누출 방지 규칙을 모델에게도 명시(그리고 우리 스스로에 대한 계약) |
+| 앵커 8개, ±4년, 같은 나라 | 나라-해 척도 보정이 목적. 전 매니페스토 예시는 컨텍스트에 안 들어감(설계 2026-07-12) |
+| 마스킹 변형에서는 "Party A/B/..." | 마스킹 런에서 앵커가 정당명을 누출하면 마스킹이 무의미해짐 |
+
+# 실행 절차 (12/13 결정 후)
+
+```text
+1. (이미 가능) dry-run:  python code/llm_scoring.py --mode dry --variant zero
+2. 서브샘플 CSV 확정(무명 정당 정의) -> rm/llm/obscure_ids.csv
+3. Claude 제출: --mode submit --variant zero / --variant few /
+   --variant zero --mask
+4. GPT: --mode export-jsonl 로 프롬프트 내보내 OpenAI Batch 업로드
+   (단가·컨텍스트 한도 확인 후)
+5. Llama: 같은 JSONL을 Argon GPU 잡으로
+6. 마스킹 텍스트 ManifestoBERTa 재임베딩 잡(Argon) — 파이프라인 쪽 낙폭
+7. --mode fetch -> rm/llm/scores_*.csv -> OOF와 병합 분석
+```
+
+체크리스트(실행 전): □ grouped CV 숫자 반영해 기준선 결정 □ GPT 단가 확인
+□ targets.json을 CHES 코드북 원문과 대조 □ 프롬프트를 저자가 직접 읽고
+수정 승인 □ 예산 승인(~$350–550)

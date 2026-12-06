@@ -1,0 +1,30 @@
+{
+  "lrgen": {
+    "scale": "0 to 10",
+    "description": "the party's overall ideological stance. 0 = extreme left, 5 = center, 10 = extreme right."
+  },
+  "lrecon": {
+    "scale": "0 to 10",
+    "description": "the party's stance on economic issues (role of the state in the economy, redistribution, taxes, regulation). 0 = extreme economic left (state control), 5 = center, 10 = extreme economic right (free market)."
+  },
+  "galtan": {
+    "scale": "0 to 10",
+    "description": "the party's stance on social and cultural values. 0 = libertarian/postmaterialist (GAL: supports expanded personal freedoms, e.g. same-sex marriage, civil liberties), 5 = center, 10 = traditional/authoritarian (TAN: values order, tradition, and stability; opposes these freedoms)."
+  },
+  "eu_position": {
+    "scale": "1 to 7",
+    "description": "the overall orientation of the party leadership towards European integration. 1 = strongly opposed, 4 = neutral, 7 = strongly in favor."
+  },
+  "immigrate_policy": {
+    "scale": "0 to 10",
+    "description": "the party's position on immigration policy. 0 = fully opposed to a restrictive policy (favors liberal immigration), 10 = fully in favor of a restrictive immigration policy."
+  },
+  "eu_dissent": {
+    "scale": "0 to 10",
+    "description": "the degree of internal dissent WITHIN the party over European integration during the election year. 0 = party was completely united, 10 = party was extremely divided. Note: this asks about internal disagreement, not the party's position itself."
+  },
+  "lrecon_blur": {
+    "scale": "0 to 10",
+    "description": "how clear or blurry the party's economic position was. 0 = position was not at all blurry (clearly stated), 10 = position was extremely blurry (vague, ambiguous, or contradictory)."
+  }
+}

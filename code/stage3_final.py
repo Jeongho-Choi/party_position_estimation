@@ -374,7 +374,10 @@ def main() -> None:
                       if tuning is not None and target in tuning.index
                       else oof_rmse)
         if pd.notna(dummy_rmse) and dummy_rmse > 0:
-            skill = 1.0 - tuned_rmse / float(dummy_rmse)
+            # Skill from the OOF RMSE reported in the same codebook row
+            # (was tuned CV RMSE, which made the skill column inconsistent
+            # with the table's own RMSE column — external review 2026-12-06).
+            skill = 1.0 - oof_rmse / float(dummy_rmse)
         flag = ("high" if skill >= SKILL_HIGH else
                 "moderate" if skill >= SKILL_MODERATE else
                 "low" if pd.notna(skill) else "unknown")
