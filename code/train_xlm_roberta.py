@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional, List, Dict, Tuple
 
 import gc
+import os
 import numpy as np
 import pandas as pd
 import torch
@@ -62,6 +63,14 @@ CHUNKING_MODES = ["fixed", "quasi"]  # Chunking strategies
 POOLING_METHODS = ["mean", "cls"]  # Pooling methods
 SAMPLE_SIZE = None    # Set to int for testing with smaller data
 DEBUG = True          # Print debug information
+
+# Stage-3 feature addendum (design 2026-07-28, CLAUDE.md part 25):
+# PPE_INCLUDE_UNLABELED_LANGS=1 also embeds languages with ZERO labeled docs
+# and saves their TEST-ONLY feature files (n_train == 0), giving prediction
+# coverage for zero-label languages. Default off: the Stage-2 comparison
+# never uses them. The resume markers make the addendum run cheap — labeled
+# languages are already .complete and skip, so only zero-label ones embed.
+INCLUDE_UNLABELED_LANGS = os.environ.get("PPE_INCLUDE_UNLABELED_LANGS", "0") == "1"
 
 # Device configuration
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -563,8 +572,10 @@ def main():
                 # embeddings anyway (e.g. bosnian-cyrillic, montenegrin).
                 present_targets = [c for c in target_ches if c in data_subset.columns]
                 if not data_subset[present_targets].notna().any().any():
-                    print(f"  [XLM-RoBERTa] {lang}: no labeled documents — skipped before embedding")
-                    continue
+                    if not INCLUDE_UNLABELED_LANGS:
+                        print(f"  [XLM-RoBERTa] {lang}: no labeled documents — skipped before embedding")
+                        continue
+                    print(f"  [XLM-RoBERTa] {lang}: zero-label language — embedding for TEST-ONLY features (addendum)")
 
                 doc_ids = data_subset["manifesto_id"].tolist()
                 texts = data_subset["text"].tolist()
@@ -671,15 +682,16 @@ def main():
                             "embedding_dim": DIM,
                         })
 
-                        if X_train.shape[0] == 0:
+                        if X_train.shape[0] == 0 and not INCLUDE_UNLABELED_LANGS:
                             continue
 
-                        save_embedding_csv(
-                            out_dir / f"train_data_{target}_{lang}_{pooling}",
-                            doc_ids=order[train_mask].to_numpy(),
-                            y=y_train,
-                            X=X_train,
-                        )
+                        if X_train.shape[0] > 0:
+                            save_embedding_csv(
+                                out_dir / f"train_data_{target}_{lang}_{pooling}",
+                                doc_ids=order[train_mask].to_numpy(),
+                                y=y_train,
+                                X=X_train,
+                            )
 
                         if X_test.shape[0] > 0:
                             save_embedding_csv(

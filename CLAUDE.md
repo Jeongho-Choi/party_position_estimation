@@ -1232,3 +1232,42 @@ STAGE-3 DESIGN (to implement):
    OOF predictions for the 924 (appendix-B baseline) + per-target conformal
    prediction intervals; package as party-year x 73 targets with skill-based
    reliability flags + codebook.
+
+### 2026-12-06 (Claude, part 26) — Stage 3 started: selection + addendum flag + tuning
+- Stage-2 completeness re-verified from the merged CSV before starting
+  (1,819,624 rows, all 10 models, all three group modes; the only gap is the
+  intended lasso/enet BERT-pooled exclusion, 1,168 candidates).
+- NEW `code/stage3_select.py` (LOCAL, done): per-target model selection from
+  the Stage-2 fold records. Default ridge x mean; challengers {ridge x cls,
+  gbrt x mean, gbrt x cls} replace it only on a one-sided Nadeau-Bengio
+  corrected paired t-test (fold variance x (1/25 + 1/4), alpha=.05) AND lower
+  mean RMSE; among significant challengers lowest RMSE wins. Pooling was
+  added to the design's ridge-vs-gbrt rule as an implementation decision
+  (mean/cls were near-tied in Stage 2). RESULT: 65/73 targets keep
+  ridge x mean, 7 switch to ridge x cls, 1 to gbrt x mean; mean R2 of chosen
+  0.4173 (vs 0.4094 default-only). Output: rm/stage3/selection.csv.
+- Feature addendum (design item 2) implemented in BOTH BERT scripts:
+  env flag `PPE_INCLUDE_UNLABELED_LANGS=1` disables the zero-label-language
+  early skip and saves TEST-ONLY feature files when n_train == 0. The
+  .complete resume markers on Argon make the addendum run cheap (labeled
+  languages skip; only zero-label ones embed). Both GPU job scripts gained
+  the env passthrough; submit with
+  `qsub -v PPE_INCLUDE_UNLABELED_LANGS=1 argon_job/run_manifestoberta.job`.
+- NEW `code/stage3_tune.py` + `argon_job/run_stage3_tune.job` (ARGON, to
+  run): nested-CV tuning for the selected winners only, on
+  mb x pooled x fixed (match_close). Outer RepeatedKFold(5x5, rs=42); inner:
+  ridge = RidgeCV fine grid logspace(-3,5,81); gbrt = GridSearchCV(5-fold)
+  over lr x depth x subsample with n_estimators=1000 + early stopping
+  replacing an explicit n_estimators grid. The UNTUNED baseline is
+  RE-EVALUATED on the same assembled matrix (deterministic sorted-language
+  assembly) because Stage-2's pooled row order depended on filesystem
+  iteration order — so tuned-vs-baseline is a perfectly paired NB test here.
+  Final hyperparameters = inner selector fitted on the full training data,
+  written to rm/stage3/tuned_params.json. Per-target incremental CSV append
+  + resume (rerun skips finished targets). Smoke-tested end-to-end on
+  synthetic features (ridge + gbrt paths, resume verified).
+- NEXT: sync to Argon and (a) qsub the mb addendum GPU job, (b) qsub
+  run_stage3_tune.job; then implement stage3_final.py (refit + predictions
+  for all docs with text + OOF export + conformal intervals + packaging)
+  and stage3_validate.py (leave-one-country-out, temporal holdout, external
+  benchmark correlations).
