@@ -776,11 +776,34 @@ systems where these CHES-defined issue dimensions are not organized
 the same way. Three mechanisms plausibly share responsibility —
 genuine transfer degradation, lower benchmark reliability where
 expert coverage is thin, and construct drift outside the European
-party space — and we cannot separate them. The practical reading:
-extrapolated scores order party systems and locate party families on
-the core ideological axes, but issue-position scores should not be
-used outside surveyed regions without local validation. This is
-precisely what the reliability flags communicate.
+party space — and V-Party and GPS alone cannot separate them.
+
+The 2020 CHES Latin America survey (Martínez-Gallardo et al. 2022)
+can, partially: it is the *same instrument* — identical questions,
+identical 0–10 scales, designed to be comparable with CHES 2019 — on
+a region the training data never saw. Name-based matching against the
+CMP (high-confidence matches only, no hand curation yet) links 38 of
+its 125 parties to a manifesto within six years of fieldwork, giving
+29 held-out party–manifesto pairs in nine countries across 27 shared
+targets. The Europe-trained model recovers Latin American *positions*
+at a median *r* = 0.66 (spending–taxation 0.80, deregulation 0.73,
+economic left–right and GAL/TAN 0.66, general left–right 0.58) —
+substantially above the V-Party issue-dimension correlations, which
+says much of that earlier collapse was benchmark and construct
+mismatch rather than model failure: religious principles, *r* = 0.13
+against V-Party, reaches 0.68 against the same CHES question asked in
+Latin America. Meanwhile the benchmark's boundary result replicates
+out of region: salience targets drop to median *r* = 0.30 and dissent
+to near zero (economic dissent 0.03). Positions travel across
+continents; what manifestos never carried does not travel anywhere.
+These 29 pairs are deliberately *excluded from training* — CHES-LA is
+reserved as the only same-instrument, out-of-region test bed; folding
+it into the training data, with this baseline measuring the gain,
+belongs to the dataset release. The practical reading: extrapolated
+scores order party systems and locate party families on positional
+axes, but salience and dissent scores should not be used outside
+surveyed regions at all. This is precisely what the reliability flags
+communicate.
 
 ## Calibrated scores with conformal intervals
 
@@ -1076,6 +1099,11 @@ https://doi.org/10.23696/vpartydsv2
 Marks, G., Hooghe, L., Steenbergen, M. R., & Bakker, R. (2007).
 Crossvalidating data on party positioning on European integration.
 *Electoral Studies, 26*(1), 23–38.
+
+Martínez-Gallardo, C., de la Cerda, N., Hartlyn, J., Hooghe, L.,
+Marks, G., & Bakker, R. (2022). Revisiting party system structuration
+in Latin America and Europe: Economic and socio-cultural dimensions.
+*Party Politics*. doi:10.1177/13540688221090604
 
 Martin, L. W., & Vanberg, G. (2008). A robust transformation procedure
 for interpreting political text. *Political Analysis, 16*(1), 93–100.

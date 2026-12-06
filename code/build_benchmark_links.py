@@ -35,6 +35,14 @@ GPS question wording verified against the Feb-2020 codebook):
   v2parelig  (0 always invokes religion .. 4 never)   -> religious_principles (REV)
   (v2pagender measures women in party leadership, not a position: excluded.
   Reversal is implemented as negation; correlations are scale-invariant.)
+
+  CHES Latin America 2020 (ches_la_2020_aggregate_level_v01.csv, chesdata.eu):
+  the SAME instrument family on 0-10 scales — every column shared with the
+  73-target contract is linked 1:1, no reversals. Party matching is
+  name/abbreviation-based (no PartyFacts key for CHES-LA): only
+  high-confidence matches (normalized abbreviation equality or name
+  similarity >= .85) are kept, each matched to the manifesto nearest the
+  2020 fieldwork within +/-YEAR_WINDOW. group = "ches_la".
 """
 from __future__ import annotations
 
@@ -185,6 +193,72 @@ def main() -> None:
               "Download the country-party-date file (R .rds or CSV) from "
               "https://v-dem.net/data/v-party-dataset/ into "
               "source_data/external/raw/ and rerun.")
+
+    # ---- CHES Latin America 2020 (same instrument, held-out region) -------
+    la_path = RAW / "ches_la_2020_aggregate.csv"
+    if la_path.exists():
+        import re
+        import unicodedata
+        from difflib import SequenceMatcher
+
+        def nrm(s):
+            if not isinstance(s, str):
+                return ""
+            s = unicodedata.normalize("NFKD", s).encode(
+                "ascii", "ignore").decode()
+            return re.sub(r"[^a-z0-9 ]", "", s.lower()).strip()
+
+        la = pd.read_csv(la_path, encoding="latin-1")
+        mp = pd.read_csv(ROOT / "source_data/MPDataset_MPDS2025a.csv",
+                         low_memory=False,
+                         usecols=["countryname", "partyname",
+                                  "partyabbrev", "party"])
+        la_docs = pw[pw.countryname.isin(la.country_en.unique())]
+        cmp_la = (mp[mp.countryname.isin(la.country_en.unique())]
+                  .drop_duplicates("party"))
+        cmp_la = cmp_la[cmp_la.party.isin(set(la_docs.cmp_party))]
+
+        scored = []
+        for _, r in la.iterrows():
+            for _, c in cmp_la[cmp_la.countryname == r.country_en].iterrows():
+                s_ab = 1.0 if (nrm(r.party_abb)
+                               and nrm(r.party_abb) == nrm(c.partyabbrev)) \
+                    else 0.0
+                s_nm = max(
+                    SequenceMatcher(None, nrm(r.party),
+                                    nrm(c.partyname)).ratio(),
+                    SequenceMatcher(None, nrm(r.party_en),
+                                    nrm(c.partyname)).ratio())
+                scored.append((r.party_id, max(s_ab, s_nm), c.party))
+        sc = pd.DataFrame(scored, columns=["la_id", "score", "cmp"])
+        best = sc.sort_values("score").drop_duplicates("la_id", keep="last")
+        hi = best[best.score >= 0.85]
+        hi = hi.sort_values("score").drop_duplicates("cmp", keep="last")
+
+        d = la_docs.merge(hi[["la_id", "cmp"]],
+                          left_on="cmp_party", right_on="cmp")
+        d["ydist"] = (pd.to_numeric(d.electionyear, errors="coerce")
+                      - ANCHOR_YEAR - 1).abs()   # CHES-LA fieldwork 2020
+        d = d[d.ydist <= YEAR_WINDOW]
+        d = d.sort_values("ydist").drop_duplicates("la_id", keep="first")
+        laz = la.set_index("party_id")
+        targets73 = set(pd.read_csv(
+            ROOT / "rm/stage3/selection.csv").target_ches)
+        shared = [c for c in la.columns if c in targets73]
+        print(f"CHES-LA: {len(hi)} high-confidence party matches, "
+              f"{len(d)} manifesto pairs, {len(shared)} shared targets")
+        for t in shared:
+            v = d.la_id.map(pd.to_numeric(laz[t], errors="coerce"))
+            ok = v.notna()
+            rows.append(pd.DataFrame({
+                "manifesto_id": d.manifesto_id[ok],
+                "target_ches": t,
+                "benchmark_name": f"chesla_{t}",
+                "benchmark_value": v[ok],
+                "group": "ches_la",
+            }))
+    else:
+        print("CHES-LA raw file missing — skipped.")
 
     out = pd.concat(rows, ignore_index=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
