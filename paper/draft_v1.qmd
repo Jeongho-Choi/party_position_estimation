@@ -57,8 +57,9 @@ keywords: [party positions, text as data, expert surveys, transformers, benchmar
 <!--
 Draft v1 — 2026-12-06. Target: Political Analysis / PSRM, ~10,000 words.
 Stage-3 numbers still computing on the cluster appear as bracketed
-placeholders: [S3-LOCO], [S3-TEMP], [S3-EXT] (S3-TUNE and S3-FINAL
-are resolved with the real cluster numbers).
+placeholder: [S3-EXT] only (S3-TUNE, S3-LOCO, S3-TEMP and S3-FINAL
+are resolved with the real cluster numbers; S3-EXT needs the
+hand-built V-Party/GPS link file, or gets cut to the companion paper).
 Citations are plain-text author-year for now; references.bib does not
 exist yet — build it from paper/lit/ before switching to @citekeys.
 -->
@@ -165,8 +166,10 @@ Finally, we take the benchmark to its practical conclusion. A per-target
 selection rule chooses the winning model by corrected paired test;
 nested-CV hyperparameter tuning confirms the benchmark's CV-selected
 defaults are already optimal (mean R² change −0.001 across 73 targets);
-leave-one-country-out and temporal holdouts probe transfer [S3-LOCO,
-S3-TEMP]; and the resulting models export CHES-calibrated scores with
+leave-one-country-out and temporal holdouts price the transfer claim
+(scoring a never-seen country costs ~14% RMSE at the median; scoring
+post-2016 elections from pre-2015 training costs ~6%); and the
+resulting models export CHES-calibrated scores with
 split-conformal prediction intervals for every manifesto with text —
 extending expert-survey coverage from 924 labeled party-years to 2,254
 within CHES countries (2.4×) and 3,289 including countries CHES never
@@ -704,16 +707,38 @@ distribution — with the full tuning procedure re-run inside every
 held-out fit (replaying tuned parameters would leak).
 
 **Leave-one-country-out.** Per (target, country), all of a country's
-labeled manifestos are held out; the pooled model trains on the rest.
-Reported per cell: RMSE, MAE, and signed mean error (country-level
-bias), with a per-target transfer summary (held-out RMSE over
-within-CV RMSE).
-[PLACEHOLDER S3-LOCO: headline ratio, worst-transferring countries,
-bias table.]
+labeled manifestos are held out; the pooled model trains on the rest
+(1,952 country-folds over the 73 targets). Scoring a never-seen
+country costs about 14% in RMSE at the median: the held-out-RMSE to
+within-CV-RMSE ratio has median 1.14 (IQR 1.09–1.22) across targets,
+and the flagship axes sit in the same band (general left–right 1.21,
+economic left–right 1.19, GAL/TAN 1.13, EU position 1.22, immigration
+policy 1.28). Absolute performance remains useful under this hardest
+split: pooling all held-out predictions, left–right R² is 0.60 —
+a model that has never seen a Norwegian party still places Norwegian
+parties. Transfer degrades most where the construct itself is
+country-specific — Russian interference (ratio 1.80) and salience
+items (ethnic 1.46, international 1.54) — and the largest left–right
+country biases are small or non-EU party systems scored from few
+training neighbors (Iceland +1.8, Switzerland −1.7, Turkey +1.6 on
+the 0–10 scale), which the released per-country bias table makes
+transparent.
 
 **Temporal holdout.** Train on elections through 2014, test on 2017
 and later — the deployment direction for scoring new manifestos.
-[PLACEHOLDER S3-TEMP: RMSE ratio vs within-CV; drift diagnostics.]
+Forward transfer is cheaper than geographic transfer: over the 33
+targets with enough pre-2015 training data and post-2016 test data,
+the temporal-to-CV RMSE ratio has median 1.06 (IQR 1.03–1.16), and
+general left–right reaches test R² = 0.74 on 2017+ manifestos from a
+model trained on at most 624 pre-2015 documents — matching the
+full-sample CV figure. The signed errors carry a substantive
+diagnostic rather than a model failure: post-2017 parties score
+systematically to the right of what a ≤2014 model predicts (mean
+error +0.35 on general left–right, +0.46 economic, +0.49 immigration
+policy), consistent with documented rightward system drift that a
+frozen training window cannot anticipate. Deployed scoring should
+therefore retrain as new CHES waves arrive; the pipeline is cheap
+enough that this is a non-issue.
 
 **External benchmarks.** For countries CHES never surveyed, predictions
 correlate against independent global expert measures — V-Party
@@ -1132,8 +1157,10 @@ Estimation, inference, and validation resources for 157 languages.
   pooling; per-language results; chunking comparison.
 - **Appendix D.** Stage-3 detail: tuning grids, chosen parameters, and
   the per-target tuned-vs-untuned table (done — rm/stage3/
-  tuning_results.csv); LOCO per-country tables [S3-LOCO]; temporal holdout
-  [S3-TEMP]; external benchmark correlations [S3-EXT]; conformal
+  tuning_results.csv); LOCO per-country tables (done — rm/stage3/
+  validation/loco_results.csv, 1,952 country-folds); temporal holdout
+  (done — rm/stage3/validation/temporal_results.csv); external
+  benchmark correlations [S3-EXT]; conformal
   calibration diagnostics (done — rm/stage3/target_codebook.csv: realized
   coverage 90.1–93.0% at 90% nominal).
 - **Appendix E (companion studies, separate analyses).** End-to-end
