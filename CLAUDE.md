@@ -1145,3 +1145,90 @@ memory). Smoke-tested across all model families. OOF prediction export
 deliberately NOT added: saving it for every candidate is tens of GB; the
 selected few combos regenerate OOF in Stage 3 (appendix-B comparison uses
 those).
+
+### 2026-07-21 (Claude, part 23) — Stage-2 split execution + a computational exclusion
+- The single all-model Stage-2 job could not finish inside Argon's 240h wall
+  (results are written only at the end -> total loss risk); killed at 43h and
+  re-architected as 57 independent (model-group x feature) SGE jobs, each
+  writing its own OUT_DIR under rm/prediction/split/, merged afterwards by
+  code/merge_split_results.py (missing-part and duplicate-cell guards).
+  argon_job/submit_split.sh generates the grid; argon_job/resubmit_missing.sh
+  is the idempotent recovery loop (run any time: resubmits cells that have no
+  results AND no live job — cluster nodes were being drained in early-morning
+  maintenance windows, killing jobs with stray SIGTERMs).
+- AUTHOR DECISION (option b): lasso/elasticnet are EXCLUDED from the pooled
+  training unit for the BERT features (xlm_roberta, manifestoberta). Measured
+  cost: one pooled candidate (n=757, p=1024, nested-CV LassoCV) = ~3h wall on
+  16 cores; ~580 pooled candidates per cell x 4 cells = ~4,000 CPU-hours
+  (weeks of queue time). Precedent: BoW is likewise excluded from pooled on
+  engineering grounds. Coverage argument: RidgeCV (closed-form, completed)
+  represents the penalized-linear family in pooled; lasso/enet's sparsity
+  contribution remains fully observed in the language/country units. Their
+  BERT cells rerun with GROUP_MODES=language,country (dirs lasso_lc_*/
+  enet_lc_*). Paper footnote required when reporting the pooled comparison.
+
+### 2026-07-26 (Claude, part 24) — qsub comma bug: 40% of the Stage-2 grid was silently missing
+- Post-merge audit (author asked "why only 6 models?"): `qsub -v VAR=a,b,c`
+  treats commas as VARIABLE separators, so every multi-model cell ran only
+  its FIRST model, and GROUP_MODES="language,country" ran only "language".
+  Verified per part: fast_all = dummy_mean only, svmxgb_* = linear_svr only,
+  tree_* = rf only, lasso_lc/enet_lc = language only (14,364 rows = the
+  language-only count; country would add 18,356).
+- Coverage after the bug: complete = dummy_mean, lasso, elasticnet (minus
+  BERT country), linear_svr, rf, gbrt (only xlm/mb/alc_fasttext splits).
+  Missing = ols/ridge/svr_rbf/xgboost everywhere, gbrt on 11 features,
+  lasso/enet country on the BERT features.
+- Fix: run_predict_models.job now translates '+' -> ',' in MODELS and
+  GROUP_MODES; resubmit_missing.sh rewritten as the single source of truth
+  for the FULL cell grid — legacy single-model dirs are honored as-is
+  (fast_all=dummy, svmxgb_*=linear_svr, tree_*=rf) and gap-filling cells
+  added: olsridge_all (ols+ridge), svr2_* (svr_rbf+xgboost, 14), gbrt_* /
+  gbrt_{lang,ctry,pool}_* (11 features + alc_glove splits), lasso_ct_*/
+  enet_ct_* (BERT country). Split-execution validity was audited on author
+  question: candidate identity lives in row columns (not dir names; merge
+  dup-guard found 0 duplicates over 916,616 rows) and every candidate
+  reconstructs RepeatedKFold/model seeds fresh (random_state=42), so results
+  are invariant to which job computes them.
+
+### 2026-07-28 (Claude, part 25) — Stage-2 analysis headlines + Stage-3 design
+Analysis of the merged grid (local, rm/prediction/analysis/):
+- Winner profile: ManifestoBERTa x pooled x fixed chunking, ridge/gbrt.
+  Flagship numbers (n=924, 28 languages, one model): lrgen CV R2 0.729 /
+  RMSE 1.17; lrecon 0.712; core axes 0.63-0.73.
+- FINE-TUNING EFFECT sealed: mb vs frozen XLM-R (same checkpoint), 61,516
+  matched pairs, mb wins 76.6%, median RMSE -0.18; flagship fold-level
+  Nadeau-Bengio tests all significant (gbrt t 6.0-11.3 p<1e-4; ridge
+  t 2.8-5.2 p<=.011). CONTEXTUALIZATION EFFECT ~nil: alc vs wiki win rate
+  54-55%, median RMSE improvement 0.007-0.012 — the paper's clean-comparison
+  duo (fine-tuning >> contextualization).
+- Pooled verdict: shared-space (mb .270/xlm .148/aligned .141 mean skill)
+  beats unaligned negative controls (.096-.119); mb pooled ~= mb per-language
+  -> single multilingual model suffices.
+- Hard targets: dissent/blur/salience (skill .05-.18 even at n>900) —
+  manifestos state positions, not internal dissent/ambiguity. Appendix mix:
+  well-predicted lrgen/lrecon/galtan/eu_position/immigrate_policy vs hard
+  eu_dissent/eu_salience (both n=923).
+- Ceiling: CHES has ~15 experts/party -> statistical ceiling R2 ~.97-.98;
+  we are at 65-74% of it. Remaining gap = substantive (experts score
+  reputation/behavior, not just text) + untuned headroom.
+- Coverage: conservative claim (CHES countries only) 924 -> 2,255 = 2.44x,
+  +51 years (Norway 5.5x, back to 1945); ambitious claim 3,290 = 3.6x incl.
+  30 non-CHES countries (1,035 docs; 623 predictable now, 412 need features
+  for zero-label languages). match_close vs match_avg: indistinguishable
+  (median paired skill diff 0.000) -> close as primary, avg as robustness.
+
+STAGE-3 DESIGN (to implement):
+1. Selection rule: default engine mb+pooled+fixed; per-target model chosen
+   ridge vs gbrt by CV with paired test (fallback ridge).
+2. Feature addendum: BERT features for the 413 zero-label-language docs
+   (env flag in BERT scripts to disable the early skip and save test-only
+   files when n_train==0; small GPU job).
+3. Tuning: nested-CV grid on winner combos only (ridge alpha fine grid;
+   gbrt lr/depth/n_estimators/subsample). Expected +0.02-0.05 R2.
+4. Validation module: (a) leave-one-country-out within CHES countries;
+   (b) temporal holdout (train <=2014, test 2017+); (c) external benchmark
+   correlations (V-Party, Global Party Survey) esp. for non-CHES countries.
+5. Product: refit on all 924, export predictions for all docs with text +
+   OOF predictions for the 924 (appendix-B baseline) + per-target conformal
+   prediction intervals; package as party-year x 73 targets with skill-based
+   reliability flags + codebook.

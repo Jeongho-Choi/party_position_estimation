@@ -768,6 +768,11 @@ def main() -> None:
     parser.add_argument("--min-train-samples", type=int, default=15)
     parser.add_argument("--cv-splits", type=int, default=5)
     parser.add_argument("--cv-repeats", type=int, default=5)
+    parser.add_argument(
+        "--cv-n-jobs", type=int, default=-1,
+        help="Parallel workers for cross_validate. Lower it (e.g. 4) for "
+             "memory-heavy cells: rf x pooled x 1024-dim features peaks past "
+             "the cluster's ~16-18G per-job cap with 16 workers.")
     parser.add_argument("--random-state", type=int, default=42)
     parser.add_argument("--log-level", type=str, choices=["DEBUG", "INFO", "WARNING", "ERROR"], default="INFO")
     args = parser.parse_args()
@@ -817,7 +822,8 @@ def main() -> None:
     if "country" in group_modes:
         country_maps = load_country_maps(project_dir)
 
-    cv_config = CVConfig(n_splits=args.cv_splits, n_repeats=args.cv_repeats)
+    cv_config = CVConfig(n_splits=args.cv_splits, n_repeats=args.cv_repeats,
+                         n_jobs=args.cv_n_jobs)
     logger.info("Models: %s", model_names)
     logger.info("Feature types: %s", feature_types)
     logger.info("Group modes (axis B): %s", group_modes)
