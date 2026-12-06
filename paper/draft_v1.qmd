@@ -415,13 +415,25 @@ tier. End-to-end fine-tuning on CHES itself is deliberately excluded
 from the main design — the main pipeline is always representation →
 supervised model — and is assessed as an appendix comparison.
 
-::: {#tbl-representations}
-[TABLE 1 HERE: the 23 representations, grouped by tier, with source,
-dimensionality, aggregations, and which clean single-factor pairs they
-form.]
+| Tier | Representation | Source | Dim. | Variants | (k) |
+|---|---|---|---|---|---|
+| Lexical | BoW | tokenized manifesto text | vocab. | count / relfreq / tf-idf | 3 |
+| Static | fastText-CC+Wiki | Grave et al. (2018) | 300 | mean / tf-idf | 2 |
+| Static | fastText-Wiki | Wirsching et al. (2025) | 300 | mean / tf-idf | 2 |
+| Static | GloVe-Wiki | Wirsching et al. (2025) | 300 | mean / tf-idf | 2 |
+| Static, aligned | aligned-fastText (RCSLS) | Joulin et al. (2018) | 300 | mean / tf-idf | 2 |
+| Contextual (ALC) | ALC-fastText | Khodak et al. (2018); Wirsching et al. (2025) | 300 | mean / tf-idf | 2 |
+| Contextual (ALC) | ALC-GloVe | Khodak et al. (2018); Wirsching et al. (2025) | 300 | mean / tf-idf | 2 |
+| Transformer | XLM-R-large (frozen) | Conneau et al. (2020) | 1024 | fixed/quasi × mean/CLS | 4 |
+| Transformer | ManifestoBERTa | Burst et al. (2024) | 1024 | fixed/quasi × mean/CLS | 4 |
 
-The 23 text representations by tier
-:::
+: The 23 text representations by tier. Clean single-factor contrasts:
+ManifestoBERTa vs frozen XLM-R-large (same checkpoint; CMP fine-tuning
+only), ALC vs Wiki vectors (same base vectors; contextualization only),
+aligned vs Wiki fastText (same base vectors; alignment transform only).
+Static-tier comparisons across families are confounded (corpus and
+architecture differ) and are reported as family comparisons.
+{#tbl-representations}
 
 ## Axis B: training units
 
@@ -518,12 +530,7 @@ decorative: for the hardest targets, many expensively engineered
 candidates fail to clear it, which is precisely the information a
 benchmark should surface.
 
-::: {#tbl-grid}
-[TABLE 2 HERE: mean skill by representation family × model family ×
-unit, eligible candidates, match_close. Full grid in Appendix B.]
-
-Grid summary: mean skill by representation, model, and unit
-:::
+{{< include assets/tbl_grid.md >}}
 
 The flagship configuration — ManifestoBERTa, pooled across all
 languages, fixed-window chunking, mean pooling, ridge — attains mean
@@ -536,13 +543,7 @@ immigration policy, with n = 924 for the core axes
 (@tbl-flagship). A single multilingual model, trained once, produces
 these numbers for 28 languages simultaneously.
 
-::: {#tbl-flagship}
-[TABLE 3 HERE: flagship per-target results — ridge and GBRT R², RMSE,
-dummy RMSE, skill, n — for the core position targets and the hard
-targets; full 73-target table in Appendix B.]
-
-Flagship configuration: per-target performance
-:::
+{{< include assets/tbl_flagship.md >}}
 
 ## Fine-tuning is decisive; contextualization is not
 
@@ -579,12 +580,12 @@ one moves measurement. What matters is not sophistication in
 aggregating general-purpose semantics but exposure to the domain's own
 language of position-taking.
 
-::: {#fig-paired}
-[FIGURE 1 HERE: paired RMSE improvement distributions, mb−xlm and
-alc−wiki, with win rates; flagship NB test results inset.]
-
-Paired RMSE improvements: fine-tuning vs contextualization
-:::
+![Matched-pair RMSE differences across the Stage-2 grid. Left:
+ManifestoBERTa against its own frozen source checkpoint (XLM-R-large) —
+the fine-tuning effect. Right: ALC-fastText against its base
+fastText-Wiki vectors — the contextualization effect. Positive values
+mean the first representation is better; dashed line marks the
+median.](assets/fig_paired.pdf){#fig-paired}
 
 ## Training units: pooling works only in shared spaces
 
@@ -637,9 +638,15 @@ not statistical: a manifesto is a party's negotiated public statement
 of position. Internal dissent is what the document exists to conceal;
 strategic blurring manifests as what is *not* written; and CHES
 salience asks experts about overall party emphasis, not manifesto
+![Out-of-fold skill for all 73 CHES targets on the final
+per-target engine. Position-style targets (accent) separate cleanly
+from salience, dissent, and blurring targets (gray); dashed lines mark
+the reliability-flag thresholds.](assets/fig_boundary.pdf){#fig-boundary
+width=85%}
+
 emphasis. These are boundary results for the entire text-as-data
 enterprise — no representation in the grid, including the fine-tuned
-transformer, recovers them — and they discipline downstream use: our
+transformer, recovers them — and they discipline downstream use (@fig-boundary): our
 released scores carry reliability flags (46 of 73 targets high,
 21 moderate, 6 low), and five of the six low flags fall on dissent and
 blurring targets (the sixth is a small-n EU policy item, n = 78).
@@ -666,7 +673,7 @@ The benchmark's purpose is not a leaderboard but a defensible
 measurement pipeline. This section fixes the engine, tunes it, probes
 its transfer, and exports calibrated scores.
 
-## Per-target engine selection
+## Per-target engine selection {#sec-selection}
 
 The engine is ManifestoBERTa × pooled × fixed chunking. Per target, the
 default model is ridge on mean-pooled vectors; challengers (ridge on
@@ -1206,31 +1213,72 @@ Wirsching, E. M., Rodriguez, P. L., Spirling, A., & Stewart, B. M.
 Estimation, inference, and validation resources for 157 languages.
 *Political Analysis, 33*(2), 156–163.
 
-# Appendices (planned) {.unnumbered}
+# Appendix A: Data construction {.unnumbered}
 
-- **Appendix A.** Data construction in detail: CHES stack assembly
-  (wave supplements, rename harmonization, scale harmonization,
-  election-year derivation), Party Facts linkage (union of link
-  sources, conflict arbitration, hand-review workflow), corpus
-  processing.
-- **Appendix B.** Full grid tables: all 73 targets on the flagship
-  engine; representation × model × unit summary; skipped-candidate
-  accounting.
-- **Appendix C.** Robustness: match_avg label variant; CLS vs mean
-  pooling; per-language results; chunking comparison.
-- **Appendix D.** Stage-3 detail: tuning grids, chosen parameters, and
-  the per-target tuned-vs-untuned table (done — rm/stage3/
-  tuning_results.csv); LOCO per-country tables (done — rm/stage3/
-  validation/loco_results.csv, 1,952 country-folds); temporal holdout
-  (done — rm/stage3/validation/temporal_results.csv); external
-  benchmark correlations (done — rm/stage3/validation/
-  external_correlations_oof.csv, GPS via PartyFacts); conformal
-  calibration diagnostics (done — rm/stage3/target_codebook.csv: realized
-  coverage 90.1–93.0% at 90% nominal).
-- **Appendix E (companion studies, separate analyses).** End-to-end
-  fine-tuning of XLM-R-large on CHES; masked/unmasked LLM direct
-  scoring with obscure-party subsample (contamination audit), evaluated
-  against this paper's out-of-fold predictions.
+Full detail on Stage 0 is in the replication materials; the components
+are: (1) the CHES stack — the 1999–2024 trend file supplemented at the
+row level with every (party, survey-year) evaluation appearing only in
+wave files, with name harmonization verified on shared parties
+(r = 1.000 on all accepted renames), affine scale harmonization for
+two early waves, and election years derived from the CMP election
+calendar (validated at 97.5–100% agreement against CHES's own
+election-year column); (2) CHES↔CMP party linkage through the Party
+Facts crosswalk, taking the union with CHES's own wave-specific CMP
+codes, with country-concordance and join-cardinality guards, explicit
+conflict arbitration, and a hand-review workflow for unmatched
+parties; (3) corpus processing from the Manifesto Project API with
+UTF-8 integrity checks and latest-per-(party, election-year)
+deduplication. The result: 5,231 manifestos, 1,031 labeled party-years,
+924 training documents with text in 28 languages.
+
+# Appendix B: Full per-target results {.unnumbered}
+
+{{< include assets/tbl_all73.md >}}
+
+# Appendix C: Robustness {.unnumbered}
+
+Label variant: the match~avg~ labels (averaging CHES waves within an
+election cycle instead of taking the temporally closest wave) are
+indistinguishable from match~close~ (median paired skill difference
+0.000 across the grid); match~close~ is primary throughout. Pooling
+variant: CLS and mean token pooling are near-tied on the flagship
+engine; the Stage-3 selection rule (@sec-selection) lets CLS win only
+where a corrected paired test says so (7 of 73 targets). Chunking:
+fixed-window chunking dominates quasi-sentence chunking on the
+flagship engine and is used throughout. Full tables in the
+replication materials.
+
+# Appendix D: Stage-3 detail {.unnumbered}
+
+{{< include assets/tbl_tuning.md >}}
+
+Hyperparameters searched: ridge over an 81-point alpha grid
+(logspace −3…5; chosen alphas median ≈ 200, range 15.8–10⁴); GBRT
+over learning rate × depth × subsample with early-stopped tree
+counts. The tuned-vs-baseline comparison is exactly paired (identical
+folds, identical assembled matrices).
+
+{{< include assets/tbl_loco.md >}}
+
+{{< include assets/tbl_temporal.md >}}
+
+{{< include assets/tbl_external.md >}}
+
+Conformal calibration: realized out-of-fold coverage of the 90%
+intervals is 90.1–93.0% across all 73 targets (mean 90.7%); per-target
+half-widths are in Appendix B's table.
+
+# Appendix E: Companion studies (separate analyses) {.unnumbered}
+
+Two end-to-end alternatives are assessed against this paper's
+out-of-fold predictions on the same documents, as separate analyses:
+(1) end-to-end fine-tuning of XLM-R-large on CHES targets (does
+task-specific representation learning beat the frozen-representation →
+supervised-model design?); (2) generative LLM direct scoring,
+zero-shot and few-shot with country-year CHES anchors, run masked
+(party names and proper nouns stripped) and unmasked with an
+obscure-party subsample — the first contamination audit of LLM party
+positioning, separating reading from memorization.
 
 <!--
 Draft notes (not part of the paper):

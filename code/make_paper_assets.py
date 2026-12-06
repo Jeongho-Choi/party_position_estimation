@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Generate the paper's tables (markdown fragments) and figures (PDF)
+into paper/assets/, from the merged Stage-2 grid and the Stage-3 outputs.
+
+Outputs (all regenerable; included from paper/draft_v1.qmd):
+  tbl_grid.md       mean skill by representation x training unit (ridge)
+  tbl_flagship.md   flagship per-target results (verified numbers)
+  tbl_all73.md      Appendix B: all 73 targets on the final engine
+  tbl_tuning.md     Appendix D: tuning null summary
+  tbl_loco.md       Appendix D: LOCO flagship + distribution
+  tbl_temporal.md   Appendix D: temporal holdout flagship
+  tbl_external.md   Appendix D: external benchmark correlations
+  fig_paired.pdf    paired RMSE deltas: fine-tuning vs contextualization
+  fig_boundary.pdf  per-target skill, position vs salience/dissent/blur
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "paper" / "assets"
+ASSETS.mkdir(parents=True, exist_ok=True)
+
+PAPER_NAME = {
+    "bow_language_count": "BoW count (language vocab.)",
+    "bow_language_relfreq": "BoW relfreq (language vocab.)",
+    "bow_language_tfidf": "BoW tf-idf (language vocab.)",
+    "bow_country_count": "BoW count (country vocab.)",
+    "bow_country_relfreq": "BoW relfreq (country vocab.)",
+    "bow_country_tfidf": "BoW tf-idf (country vocab.)",
+    "fasttext": "fastText-CC+Wiki",
+    "wiki_fasttext": "fastText-Wiki",
+    "wiki_glove": "GloVe-Wiki",
+    "aligned_fasttext": "aligned-fastText",
+    "alc_fasttext": "ALC-fastText",
+    "alc_glove": "ALC-GloVe",
+    "xlm_roberta": "XLM-R-large (frozen)",
+    "manifestoberta": "ManifestoBERTa",
+}
+ROW_ORDER = list(PAPER_NAME)
+
+INK = "#30302e"       # text/mark ink
+ACCENT = "#6c5ef7"    # single accent hue
+GRID = "#e8e8e4"
+
+plt.rcParams.update({
+    "font.size": 9, "axes.edgecolor": INK, "axes.linewidth": 0.6,
+    "axes.labelcolor": INK, "xtick.color": INK, "ytick.color": INK,
+    "figure.dpi": 150,
+})
+
+
+def md_table(df: pd.DataFrame, caption: str, label: str, path: Path,
+             floatfmt: str = "%.3f") -> None:
+    cols = list(df.columns)
+    lines = ["| " + " | ".join(cols) + " |",
+             "|" + "|".join(["---"] * len(cols)) + "|"]
+    for _, r in df.iterrows():
+        cells = [(floatfmt % v) if isinstance(v, (float, np.floating))
+                 and pd.notna(v) else ("" if pd.isna(v) else str(v))
+                 for v in r]
+        lines.append("| " + " | ".join(cells) + " |")
+    lines += ["", f": {caption} {{#{label}}}", ""]
+    path.write_text("\n".join(lines))
+    print("wrote", path.name, f"({len(df)} rows)")
+
+
+# ---------------------------------------------------------------------------
+# Stage-2 grid: load once
+# ---------------------------------------------------------------------------
+USECOLS = ["model", "feature_type", "dataset", "method", "chunking_mode",
+           "group_mode", "group", "language", "target_ches", "rmse_mean",
+           "eligible_for_cv"]
+print("loading merged Stage-2 grid ...")
+g = pd.read_csv(ROOT / "rm/prediction/models/model_results_all.csv",
+                usecols=USECOLS, low_memory=False)
+g = g[(g.eligible_for_cv == True) & g.rmse_mean.notna()]  # noqa: E712
+for c in ("method", "chunking_mode", "group", "language"):
+    g[c] = g[c].fillna("")
+KEY = ["dataset", "method", "chunking_mode", "group_mode", "group",
+       "language", "target_ches"]
+
+dummy = (g[g.model == "dummy_mean"]
+         .set_index(["feature_type"] + KEY).rmse_mean)
+
+# ---- Table 2: mean skill by representation x unit (ridge) -----------------
+r = g[(g.model == "ridge") & (g.dataset == "match_close")].copy()
+r = r[(r.method == "mean") | r.feature_type.str.startswith("bow_")]
+r["dummy"] = dummy.reindex(
+    pd.MultiIndex.from_frame(r[["feature_type"] + KEY])).to_numpy()
+r = r[r.dummy > 0]
+r["skill"] = 1 - r.rmse_mean / r.dummy
+tab = (r.groupby(["feature_type", "group_mode"]).skill.mean()
+        .unstack("group_mode"))
+tab = tab.reindex(ROW_ORDER)
+t2 = pd.DataFrame({
+    "Representation": [PAPER_NAME[i] for i in tab.index],
+    "Language": tab.get("language"),
+    "Country-language": tab.get("country"),
+    "Pooled": tab.get("pooled"),
+})
+md_table(t2, ("Mean skill (1 − RMSE/RMSE~dummy~, averaged over the 73 "
+              "targets) by representation and training unit; ridge with "
+              "mean pooling (BoW: its own weighting), match~close~ labels, "
+              "transformer rows averaged over both chunkings. Empty cells "
+              "are units a representation cannot form."),
+         "tbl-grid", ASSETS / "tbl_grid.md")
+
+# ---- Figure 1: paired deltas ----------------------------------------------
+def paired(f_treat: str, f_ctrl: str) -> pd.Series:
+    a = g[g.feature_type == f_treat].set_index(["model"] + KEY).rmse_mean
+    b = g[g.feature_type == f_ctrl].set_index(["model"] + KEY).rmse_mean
+    j = pd.concat([a.rename("t"), b.rename("c")], axis=1, join="inner")
+    return (j.c - j.t).dropna()   # >0: treatment better (lower RMSE)
+
+d_ft = paired("manifestoberta", "xlm_roberta")
+d_alc = paired("alc_fasttext", "wiki_fasttext")
+print(f"pairs: fine-tuning {len(d_ft)} (win {(d_ft>0).mean():.1%}, "
+      f"median {d_ft.median():+.4f}); contextualization {len(d_alc)} "
+      f"(win {(d_alc>0).mean():.1%}, median {d_alc.median():+.4f})")
+
+fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.6), sharey=True)
+for ax, d, title in [
+        (axes[0], d_ft, "Fine-tuning effect\nManifestoBERTa vs frozen XLM-R-large"),
+        (axes[1], d_alc, "Contextualization effect\nALC-fastText vs fastText-Wiki")]:
+    lo, hi = -0.75, 0.75
+    inside = d[(d >= lo) & (d <= hi)]
+    beyond = 1 - len(inside) / len(d)
+    ax.hist(inside, bins=60, range=(lo, hi), color=ACCENT,
+            edgecolor="none", alpha=.85, density=True)
+    ax.axvline(0, color=INK, lw=0.8)
+    ax.axvline(d.median(), color=INK, lw=1.2, ls="--")
+    ax.set_title(title, fontsize=8.5)
+    note = (f"n = {len(d):,}\nwin {(d>0).mean():.1%}\n"
+            f"median {d.median():+.3f}")
+    if beyond >= 0.005:
+        note += f"\n{beyond:.1%} beyond ±0.75"
+    ax.text(.97, .95, note, transform=ax.transAxes,
+            ha="right", va="top", fontsize=8)
+    ax.set_xlabel("ΔRMSE (positive = first model better)")
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.grid(axis="y", color=GRID, lw=0.5)
+    ax.set_axisbelow(True)
+axes[0].set_ylabel("Density")
+fig.tight_layout()
+fig.savefig(ASSETS / "fig_paired.pdf", bbox_inches="tight")
+plt.close(fig)
+print("wrote fig_paired.pdf")
+
+# ---- Table 3: flagship (verified numbers from paper/numbers_stage2.md) ----
+FLAG = [  # target, ridge R2, ridge RMSE, gbrt R2, dummy RMSE, skill, n
+    ("General left–right (lrgen)", .726, 1.173, .729, 2.252, .479, 924),
+    ("Economic left–right (lrecon)", .712, 1.154, .698, 2.163, .467, 924),
+    ("GAL/TAN (galtan)", .623, 1.540, .636, 2.521, .389, 924),
+    ("EU position", .624, 1.038, .624, 1.700, .389, 924),
+    ("Immigration policy", .639, 1.439, .651, 2.412, .403, 757),
+    ("Redistribution", .651, 1.211, .630, 2.067, .414, 680),
+    ("Social lifestyle", .638, 1.608, .633, 2.688, .402, 629),
+    ("Civil liberties vs order", .632, 1.399, .642, 2.320, .397, 678),
+    ("EU dissent", .130, 1.309, .117, 1.410, .071, 923),
+    ("EU salience", .242, 1.432, .269, 1.654, .134, 923),
+    ("Economic blurring", .211, 1.400, .200, 1.624, .138, 221),
+    ("GAL/TAN blurring", .081, 1.442, -.038, 1.542, .065, 221),
+]
+t3 = pd.DataFrame(FLAG, columns=[
+    "Target", "R² (ridge)", "RMSE (ridge)", "R² (GBRT)", "RMSE (dummy)",
+    "Skill", "n"])
+md_table(t3, ("Flagship engine (ManifestoBERTa × pooled × fixed chunking, "
+              "match~close~): cross-validated performance on core position "
+              "targets (top) and boundary targets (bottom). "
+              "Skill = 1 − RMSE/RMSE~dummy~."),
+         "tbl-flagship", ASSETS / "tbl_flagship.md")
+
+# ---- Figure 2: the boundary (per-target skill dot plot) --------------------
+cb = pd.read_csv(ROOT / "rm/stage3/target_codebook.csv")
+BOUND = ("salience", "dissent", "blur")
+cb["kind"] = np.where(cb.target_ches.str.contains("|".join(BOUND)),
+                      "salience / dissent / blurring", "position")
+cb = cb.sort_values("skill")
+fig, ax = plt.subplots(figsize=(5.2, 7.2))
+colors = {"position": ACCENT, "salience / dissent / blurring": "#b0b0ab"}
+for kind, sub in cb.groupby("kind"):
+    ax.scatter(sub.skill, sub.target_ches, s=14, color=colors[kind],
+               label=kind, zorder=3)
+ax.axvline(0, color=INK, lw=0.8)
+ax.axvline(.25, color=GRID, lw=0.8, ls="--")
+ax.axvline(.10, color=GRID, lw=0.8, ls="--")
+ax.text(.25, 72.6, "high ≥ .25", fontsize=7, color=INK, ha="center")
+ax.text(.10, 72.6, "mod. ≥ .10", fontsize=7, color=INK, ha="center")
+ax.set_xlabel("Skill (1 − RMSE/RMSE$_{dummy}$), out-of-fold")
+ax.tick_params(axis="y", labelsize=6)
+ax.legend(loc="lower right", fontsize=8, frameon=False)
+ax.spines[["top", "right"]].set_visible(False)
+ax.grid(axis="x", color=GRID, lw=0.5)
+ax.set_axisbelow(True)
+ax.margins(y=0.01)
+fig.tight_layout()
+fig.savefig(ASSETS / "fig_boundary.pdf", bbox_inches="tight")
+plt.close(fig)
+print("wrote fig_boundary.pdf")
+
+# ---- Appendix B: all 73 targets -------------------------------------------
+tb = cb.sort_values("skill", ascending=False)[[
+    "target_ches", "model", "pooling", "n_train", "oof_rmse", "dummy_rmse",
+    "skill", "reliability", "conformal_halfwidth"]].rename(columns={
+        "target_ches": "Target", "model": "Model", "pooling": "Pooling",
+        "n_train": "n", "oof_rmse": "OOF RMSE", "dummy_rmse": "Dummy RMSE",
+        "skill": "Skill", "reliability": "Flag",
+        "conformal_halfwidth": "90% half-width"})
+md_table(tb, ("All 73 CHES targets on the final per-target engine "
+              "(selection of @sec-selection): out-of-fold RMSE, skill, "
+              "reliability flag, and conformal interval half-width."),
+         "tbl-all73", ASSETS / "tbl_all73.md")
+
+# ---- Appendix D: tuning, LOCO, temporal, external --------------------------
+tu = pd.read_csv(ROOT / "rm/stage3/tuning_results.csv")
+t_tu = pd.DataFrame({
+    "Quantity": ["Mean CV R² (CV-default baseline)", "Mean CV R² (tuned)",
+                 "Median RMSE improvement", "Targets improved at α = .05",
+                 "Largest gain (RMSE)", "Largest loss (RMSE)"],
+    "Value": [f"{tu.baseline_r2_mean.mean():.4f}",
+              f"{tu.tuned_r2_mean.mean():.4f}",
+              f"{tu.rmse_improvement.median():+.4f}",
+              f"{int(((tu.nb_p < .05) & (tu.rmse_improvement > 0)).sum())} of 73 "
+              f"(≈ {73*.05:.1f} expected false positives)",
+              f"{tu.rmse_improvement.max():+.4f} "
+              f"({tu.loc[tu.rmse_improvement.idxmax(), 'target_ches']})",
+              f"{tu.rmse_improvement.min():+.4f} "
+              f"({tu.loc[tu.rmse_improvement.idxmin(), 'target_ches']})"],
+})
+md_table(t_tu, ("Nested-CV hyperparameter tuning vs the benchmark's "
+                "CV-selected defaults (Nadeau–Bengio corrected paired "
+                "tests over the shared 25-fold record)."),
+         "tbl-tuning", ASSETS / "tbl_tuning.md")
+
+ls_ = pd.read_csv(ROOT / "rm/stage3/validation/loco_summary.csv")
+fl = ["lrgen", "lrecon", "galtan", "eu_position", "immigrate_policy"]
+t_lo = ls_[ls_.target_ches.isin(fl)][[
+    "target_ches", "n_countries", "n_held_out_docs", "loco_rmse", "cv_rmse",
+    "loco_vs_cv_rmse_ratio", "loco_r2"]].rename(columns={
+        "target_ches": "Target", "n_countries": "Countries",
+        "n_held_out_docs": "Held-out docs", "loco_rmse": "LOCO RMSE",
+        "cv_rmse": "CV RMSE", "loco_vs_cv_rmse_ratio": "Ratio",
+        "loco_r2": "LOCO R²"})
+summary_row = pd.DataFrame([{
+    "Target": "All 73 targets (median)", "Countries": "",
+    "Held-out docs": "", "LOCO RMSE": np.nan, "CV RMSE": np.nan,
+    "Ratio": ls_.loco_vs_cv_rmse_ratio.median(),
+    "LOCO R²": np.nan}])
+md_table(pd.concat([t_lo, summary_row], ignore_index=True),
+         ("Leave-one-country-out transfer on the flagship axes "
+          "(1,952 country-folds in total; ratio = held-out RMSE over "
+          "within-CV RMSE)."),
+         "tbl-loco", ASSETS / "tbl_loco.md")
+
+import csv
+rows = []
+with open(ROOT / "rm/stage3/validation/temporal_results.csv") as f:
+    rd = csv.reader(f); next(rd)
+    for row in rd:
+        if len(row) == 8:
+            continue
+        rows.append(dict(target=row[0], n_train=int(row[5]),
+                         n_test=int(row[6]), rmse=float(row[7]),
+                         mean_error=float(row[9]), r2=float(row[10])))
+te = pd.DataFrame(rows)
+te["cv_rmse"] = te.target.map(tu.set_index("target_ches").tuned_rmse_mean)
+te["ratio"] = te.rmse / te.cv_rmse
+t_te = te[te.target.isin(fl)][["target", "n_train", "n_test", "rmse",
+                               "cv_rmse", "ratio", "r2", "mean_error"]]
+t_te.columns = ["Target", "n train (≤2014)", "n test (2017+)", "RMSE",
+                "CV RMSE", "Ratio", "R²", "Mean error (y − ŷ)"]
+med = pd.DataFrame([{"Target": f"All {len(te)} evaluable targets (median)",
+                     "n train (≤2014)": "", "n test (2017+)": "",
+                     "RMSE": np.nan, "CV RMSE": np.nan,
+                     "Ratio": te.ratio.median(), "R²": np.nan,
+                     "Mean error (y − ŷ)": np.nan}])
+md_table(pd.concat([t_te, med], ignore_index=True),
+         ("Temporal holdout (train ≤ 2014, test ≥ 2017). Positive mean "
+          "error: observed positions sit to the right of / above the "
+          "frozen model's predictions."),
+         "tbl-temporal", ASSETS / "tbl_temporal.md")
+
+ex = pd.read_csv(ROOT / "rm/stage3/validation/external_correlations_oof.csv")
+label = {"ches_country": "CHES countries", "non_ches_country":
+         "never-surveyed", "ches_la": "Latin America (CHES-LA)"}
+ex["Group"] = ex.group.map(label)
+ex["Benchmark"] = (ex.benchmark.str.replace("gps_", "GPS ")
+                   .str.replace("vparty_", "V-Party ")
+                   .str.replace("chesla_.*", "CHES-LA", regex=True))
+keep = ex[~ex.benchmark.str.startswith("chesla") |
+          ex.target.isin(["lrgen", "lrecon", "galtan", "immigrate_policy",
+                          "spendvtax", "religious_principles"])]
+t_ex = keep[["Benchmark", "target", "Group", "n", "pearson", "spearman"]]
+t_ex.columns = ["Benchmark", "CHES target", "Group", "n", "Pearson",
+                "Spearman"]
+md_table(t_ex.sort_values(["Benchmark", "CHES target", "Group"]),
+         ("External benchmark correlations (out-of-fold predictions for "
+          "labeled documents; CHES-LA shown for six core targets, full "
+          "set in the replication files)."),
+         "tbl-external", ASSETS / "tbl_external.md")
+
+print("done.")
