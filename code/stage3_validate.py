@@ -97,6 +97,12 @@ def assemble_target(base_dir: Path, dataset: str, pooling: str, target: str,
     """Labeled X, y, and per-doc metadata rows for one target."""
     doc_ids, X = matrices[pooling]
     y_ser = load_target_labels(base_dir, dataset, pooling, target)
+    unknown = y_ser.index.difference(doc_ids)
+    if len(unknown):
+        raise ValueError(
+            f"[{target}] {len(unknown)} labeled docs missing from the "
+            f"feature matrix (e.g. {list(unknown[:3])}) — the matrix does "
+            f"not span this target's training set.")
     labeled_pos = np.where(doc_ids.isin(y_ser.index))[0]
     ids = doc_ids[labeled_pos]
     y = y_ser.reindex(ids).to_numpy(dtype=float)

@@ -117,9 +117,16 @@ def load_feature_matrix(base_dir: Path, dataset: str, pooling: str,
                         ref_target: str) -> Tuple[pd.Index, np.ndarray]:
     """Load the pooling's full document-vector matrix once.
 
-    Scans the reference target's train AND test files across all languages;
-    their union is every document with features (save policy: train file iff
-    n_train > 0, test file iff n_test > 0, partition of all docs).
+    Vectors are identical across targets for a frozen encoder, but a
+    target's files exist in a language only where that target has labeled
+    docs (save policy: train file iff n_train > 0, test file iff
+    n_test > 0; nothing at all when n_train == 0, except the addendum's
+    test-only files for zero-label languages). A single global reference
+    target therefore does NOT span every language. The reference target
+    is chosen PER LANGUAGE instead: any target with a train file spans
+    the whole language (its train + test files partition all docs there);
+    zero-label languages fall back to any test-only file. ref_target is
+    preferred where its files exist.
     """
     chunk_dir = base_dir / dataset / ENGINE_CHUNKING
     if not chunk_dir.exists():
@@ -130,13 +137,28 @@ def load_feature_matrix(base_dir: Path, dataset: str, pooling: str,
             continue
         lang = lang_dir.name
         pdir = lang_dir / pooling
-        for prefix in ("train", "test"):
-            x_path = pdir / f"{prefix}_data_{ref_target}_{lang}_{pooling}.x.csv"
-            if x_path.exists():
-                frames.append(pd.read_csv(x_path))
+        if not pdir.exists():
+            continue
+        suffix = f"_{lang}_{pooling}.x.csv"
+        paths = []
+        pref = pdir / f"train_data_{ref_target}{suffix}"
+        train_files = ([pref] if pref.exists()
+                       else sorted(pdir.glob(f"train_data_*{suffix}")))
+        if train_files:
+            tfile = train_files[0]
+            tgt = tfile.name[len("train_data_"):-len(suffix)]
+            paths.append(tfile)
+            test_path = pdir / f"test_data_{tgt}{suffix}"
+            if test_path.exists():
+                paths.append(test_path)
+        else:
+            test_files = sorted(pdir.glob(f"test_data_*{suffix}"))
+            if test_files:
+                paths.append(test_files[0])
+        for x_path in paths:
+            frames.append(pd.read_csv(x_path))
     if not frames:
-        raise FileNotFoundError(
-            f"No feature files for ref target {ref_target} under {chunk_dir}")
+        raise FileNotFoundError(f"No feature files under {chunk_dir}")
     full = pd.concat(frames, ignore_index=True)
     if full.doc_id.duplicated().any():
         dups = full.doc_id[full.doc_id.duplicated()].head()
