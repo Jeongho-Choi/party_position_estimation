@@ -41,9 +41,10 @@ abstract: |
   genuinely shared representation spaces: unaligned static embeddings,
   run as negative controls, fail as predicted, isolating the mechanism.
   A single pooled multilingual model recovers left--right position with
-  cross-validated R² of 0.73 against experts --- roughly [65--74% ---
-  recheck after S3-TUNE] of the ceiling implied by expert disagreement
-  --- while internal dissent, blurring, and issue salience remain
+  cross-validated R² of 0.73 against experts --- roughly 65--75% of the
+  ceiling implied by expert disagreement, a gap that nested-CV
+  hyperparameter tuning does not close --- while internal dissent,
+  blurring, and issue salience remain
   largely unrecoverable from manifestos. We translate the benchmark
   into measurement: per-target model selection by corrected paired
   tests, conformal prediction intervals, and CHES-calibrated scores
@@ -152,8 +153,8 @@ simplifying deployment.
 The benchmark also maps the limits of the enterprise. Position-style
 targets (left–right, economic, cultural, EU, immigration) are well
 recovered — cross-validated R² of 0.62–0.73 against experts on the
-flagship configuration, which is roughly [65–74%; recheck after
-S3-TUNE] of the ceiling implied by inter-expert reliability. But
+flagship configuration, which is roughly 65–75% of the ceiling implied
+by inter-expert reliability. But
 dissent, position-blurring, and issue-salience targets remain largely
 out of reach (mean skill 0.19 versus 0.32 for positions, with several
 near zero) at identical sample sizes: manifestos state positions; they
@@ -161,7 +162,8 @@ do not confess internal division or strategic ambiguity.
 
 Finally, we take the benchmark to its practical conclusion. A per-target
 selection rule chooses the winning model by corrected paired test;
-hyperparameters are tuned by nested cross-validation [S3-TUNE];
+nested-CV hyperparameter tuning confirms the benchmark's CV-selected
+defaults are already optimal (mean R² change −0.001 across 73 targets);
 leave-one-country-out and temporal holdouts probe transfer [S3-LOCO,
 S3-TEMP]; and the resulting models export CHES-calibrated scores with
 split-conformal prediction intervals for every manifesto with text —
@@ -638,13 +640,13 @@ fifteen experts per party and published inter-expert reliabilities
 (Steenbergen and Marks 2007; Hooghe et al. 2010; Lindstädt, Proksch,
 and Slapin 2020), the attainable ceiling against observed scores is
 approximately R² ≈ .97–.98 on the core axes; our flagship 0.73 for
-left–right therefore represents roughly [65–74%, recheck after
-S3-TUNE] of what is attainable. The remaining gap is partly untuned
-headroom (@sec-tuning) and partly substantive: experts integrate
-behavior, reputation, and coalition signals that manifestos do not
-carry. We regard closing the first component and characterizing the
-second as the right division of labor between this paper and its
-successors.
+left–right therefore represents roughly 65–75% of what is attainable.
+Nested-CV hyperparameter tuning recovers none of the remaining gap
+(@sec-tuning), so the gap is substantive rather than a tuning
+artifact: experts integrate behavior, reputation, and coalition
+signals that manifestos do not carry. Characterizing that residual —
+not squeezing hyperparameters — is the productive direction for
+successor work.
 
 # From benchmark to measurement
 
@@ -676,9 +678,21 @@ learning rate × depth × subsampling with early-stopped tree counts),
 with the untuned winner re-evaluated on identical assembled matrices
 so the tuned-versus-untuned comparison is perfectly paired.
 
-[PLACEHOLDER S3-TUNE: per-target tuned vs untuned RMSE/R² table, NB
-paired tests, chosen hyperparameters; expected gain +0.02–0.05 R² on
-priors. Job running on Argon (stage3_tune, submitted 2026-12-05).]
+The result is an instructive null: tuning recovers essentially nothing.
+Across the 73 targets, mean cross-validated R² moves from 0.4274 to
+0.4266 (median RMSE improvement 0.0002 on CHES scales); only five
+targets show a nominally significant improvement at α = .05 — almost
+exactly the 3.7 false positives expected from 73 tests — and the
+largest observed gain is 0.013 RMSE (corruption salience). Where
+tuning moves point estimates at all, it hurts about as often as it
+helps (largest loss 0.036 RMSE). The fine-grid penalties the inner
+selector chooses (median α = 200, range 16 to 10⁴) sit where the
+benchmark's coarse CV-selected defaults already were, and the single
+GBRT target gains nothing from its grid. The practical conclusion is
+twofold: the Stage-2 comparison was not distorted by under-tuned
+candidates, and the distance to the expert-reliability ceiling
+(Section 4.5) cannot be attributed to hyperparameter headroom — what
+remains is substantive.
 
 ## Validation: transfer across countries, time, and sources
 
@@ -1099,8 +1113,9 @@ Estimation, inference, and validation resources for 157 languages.
   accounting.
 - **Appendix C.** Robustness: match_avg label variant; CLS vs mean
   pooling; per-language results; chunking comparison.
-- **Appendix D.** Stage-3 detail: tuning grids and chosen parameters
-  [S3-TUNE]; LOCO per-country tables [S3-LOCO]; temporal holdout
+- **Appendix D.** Stage-3 detail: tuning grids, chosen parameters, and
+  the per-target tuned-vs-untuned table (done — rm/stage3/
+  tuning_results.csv); LOCO per-country tables [S3-LOCO]; temporal holdout
   [S3-TEMP]; external benchmark correlations [S3-EXT]; conformal
   calibration diagnostics [S3-FINAL].
 - **Appendix E (companion studies, separate analyses).** End-to-end
@@ -1114,7 +1129,8 @@ Draft notes (not part of the paper):
   (paper/numbers_stage2.md). NB t-ranges for the flagship fine-tuning
   tests are from the 2026-07-28 analysis (CLAUDE.md part 25); recompute
   alongside the matched-pair recount before submission.
-- "65–74% of ceiling" is pre-tuning; update with [S3-TUNE].
+- S3-TUNE resolved 2026-12-06: tuning null (mean ΔR² −0.001, 5/73
+  nominal sig ≈ expected false positives); ceiling wording updated.
 - Manifesto dataset citation must be the 2025a version (author list via
   manifestoR::mp_cite()).
 - CHES 2024 wave: cite chesdata.eu release notes alongside Jolly et al.
