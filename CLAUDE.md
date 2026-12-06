@@ -1304,3 +1304,23 @@ STAGE-3 DESIGN (to implement):
   0.51); 90% conformal intervals cover 94.6% (conservative, as expected).
 - Still to implement: stage3_validate.py (LOCO, temporal holdout, external
   benchmarks — V-Party / Global Party Survey files not yet in source_data).
+
+### 2026-12-06 (Claude, part 28) — stage3_validate.py (design item 4)
+- NEW `code/stage3_validate.py` + `argon_job/run_stage3_validate.job`
+  (CPU; resumable per target like stage3_tune). Three modules
+  (--modules loco,temporal,external), all using the per-target winner with
+  the tuning procedure re-run inside every fit:
+  (a) loco: per (target, country) hold out one country's labeled docs;
+      reports RMSE/MAE/mean_error (signed = country-level bias) per cell,
+      plus a per-target summary pooling all held-out predictions with
+      loco_vs_cv_rmse_ratio as the headline transfer number.
+  (b) temporal: train electionyear <= 2014, test >= 2017 (both CLI-settable).
+  (c) external: consumes a HAND-PREPARED link file
+      source_data/external/benchmark_links.csv (manifesto_id, target_ches,
+      benchmark_name, benchmark_value[, group]) and correlates Stage-3
+      predictions with each benchmark overall and per group; skipped with a
+      warning while the file doesn't exist. The V-Party / GPS party matching
+      (via the PartyFacts crosswalk) is deliberately left as hand work.
+- Smoke-tested on the synthetic fixture (3 countries x 3 election years):
+  LOCO ratio ~1.0 on synthetic (no country structure, as expected), temporal
+  and external outputs verified.
