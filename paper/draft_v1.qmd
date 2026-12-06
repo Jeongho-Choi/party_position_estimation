@@ -47,9 +47,9 @@ abstract: |
   blurring, and issue salience remain
   largely unrecoverable from manifestos. We translate the benchmark
   into measurement: per-target model selection by corrected paired
-  tests, conformal prediction intervals, and CHES-calibrated scores
-  that extend expert-survey coverage by a factor of 2.4 to 3.6.
-  [S3-FINAL: final coverage and interval numbers.]
+  tests, conformal prediction intervals with verified 90% coverage,
+  and CHES-calibrated scores that extend expert-survey coverage from
+  924 to 3,289 manifestos (2.4× within CHES countries, 3.6× overall).
 keywords: [party positions, text as data, expert surveys, transformers, benchmarking, conformal prediction]
 # bibliography: references.bib   # enable once the .bib is built from paper/lit/
 ---
@@ -57,7 +57,8 @@ keywords: [party positions, text as data, expert surveys, transformers, benchmar
 <!--
 Draft v1 — 2026-12-06. Target: Political Analysis / PSRM, ~10,000 words.
 Stage-3 numbers still computing on the cluster appear as bracketed
-placeholders: [S3-TUNE], [S3-LOCO], [S3-TEMP], [S3-EXT], [S3-FINAL].
+placeholders: [S3-LOCO], [S3-TEMP], [S3-EXT] (S3-TUNE and S3-FINAL
+are resolved with the real cluster numbers).
 Citations are plain-text author-year for now; references.bib does not
 exist yet — build it from paper/lit/ before switching to @citekeys.
 -->
@@ -167,10 +168,10 @@ defaults are already optimal (mean R² change −0.001 across 73 targets);
 leave-one-country-out and temporal holdouts probe transfer [S3-LOCO,
 S3-TEMP]; and the resulting models export CHES-calibrated scores with
 split-conformal prediction intervals for every manifesto with text —
-extending expert-survey coverage from 924 labeled party-years to 2,255
-within CHES countries (2.4×) and 3,290 including countries CHES never
-surveyed (3.6×), each score carrying a reliability flag derived from the
-benchmark itself [S3-FINAL]. Validation against independent global
+extending expert-survey coverage from 924 labeled party-years to 2,254
+within CHES countries (2.4×) and 3,289 including countries CHES never
+surveyed (3.6×), with verified 90% conformal coverage and a reliability
+flag derived from the benchmark itself. Validation against independent global
 expert datasets (V-Party, Global Party Survey) assesses the scores
 precisely where extrapolation is least certain [S3-EXT].
 
@@ -629,8 +630,9 @@ salience asks experts about overall party emphasis, not manifesto
 emphasis. These are boundary results for the entire text-as-data
 enterprise — no representation in the grid, including the fine-tuned
 transformer, recovers them — and they discipline downstream use: our
-released scores carry reliability flags, and dissent/blur/salience
-scores are flagged accordingly [S3-FINAL].
+released scores carry reliability flags (46 of 73 targets high,
+21 moderate, 6 low), and five of the six low flags fall on dissent and
+blurring targets (the sixth is a small-n EU policy item, n = 78).
 
 ## How good is 0.73? The expert-reliability ceiling
 
@@ -733,14 +735,29 @@ Hegre 2026). Out-of-fold predictions are exported alongside final
 scores: they are the ingredients required for bias-corrected downstream
 use of predicted covariates (Fong and Tyler 2021; Egami et al. 2023)
 and the honest baseline for any future LLM comparison. Coverage
-extends from 924 labeled party-years to 2,255 manifesto-years within
+extends from 924 labeled party-years to 2,254 manifesto-years within
 CHES countries (2.44×, reaching back to 1945 in some countries) and
-3,290 including 30 never-surveyed countries (3.6×), each score flagged
-high/moderate/low reliability by benchmark skill.
+3,289 across 62 countries and 41 languages — 30 of those countries
+never surveyed by CHES (3.56×).^[Of the 3,290 manifestos with text,
+one (an Italian document missing language metadata) cannot be scored;
+every other document receives all 73 targets.] Each score is flagged
+high/moderate/low reliability by benchmark skill (46/21/6 targets).
 
-[PLACEHOLDER S3-FINAL: realized conformal coverage, interval widths by
-target, final export counts. The full dataset release is a companion
-paper; here it is previewed as the benchmark's product.]
+The released intervals are honest in two senses. First, calibration
+is verified: against the 90% nominal level, realized out-of-fold
+coverage is 90.1–93.0% across all 73 targets (mean 90.7%) — the
+finite-sample correction makes the intervals slightly conservative,
+never anticonservative. Second, they are wide where they should be.
+The median 90% half-width is ±1.86 CHES points for general left–right
+and ±2.11 across all targets — roughly 1.1× the target's own standard
+deviation for high-reliability targets and larger for low-skill ones.
+Intervals of this width communicate exactly what a text-only score
+can and cannot support: ranking parties and tracking large shifts,
+yes; fine-grained within-bloc distinctions, no. The out-of-fold RMSE
+of the deployed procedure matches the nested-CV estimate (median
+ratio 0.99 across targets), confirming that the benchmark numbers
+transfer to the released product. The full dataset release is a
+companion paper; here it is previewed as the benchmark's product.
 
 # Discussion: guidance for applied researchers
 
@@ -1117,7 +1134,8 @@ Estimation, inference, and validation resources for 157 languages.
   the per-target tuned-vs-untuned table (done — rm/stage3/
   tuning_results.csv); LOCO per-country tables [S3-LOCO]; temporal holdout
   [S3-TEMP]; external benchmark correlations [S3-EXT]; conformal
-  calibration diagnostics [S3-FINAL].
+  calibration diagnostics (done — rm/stage3/target_codebook.csv: realized
+  coverage 90.1–93.0% at 90% nominal).
 - **Appendix E (companion studies, separate analyses).** End-to-end
   fine-tuning of XLM-R-large on CHES; masked/unmasked LLM direct
   scoring with obscure-party subsample (contamination audit), evaluated
