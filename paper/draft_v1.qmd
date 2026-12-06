@@ -1,43 +1,67 @@
-# What Works for Measuring Party Positions from Text? A Multilingual Benchmark of Representations, Training Units, and Models against Expert Surveys
+---
+title: "What Works for Measuring Party Positions from Text? A Multilingual Benchmark of Representations, Training Units, and Models against Expert Surveys"
+author:
+  - name: Jeongho Choi
+    affiliations:
+      - University of Iowa
+date: 2026-12-06
+date-format: long
+format:
+  pdf:
+    documentclass: article
+    fontsize: 12pt
+    geometry: margin=1in
+    linestretch: 1.5
+    number-sections: true
+    colorlinks: true
+  html:
+    number-sections: true
+    toc: true
+abstract: |
+  Two decades after Wordscores, applied researchers who need party
+  positions from political text face a bewildering menu of methods ---
+  word counts, static embeddings, contextualized embeddings,
+  multilingual transformers, domain-adapted transformers --- and almost
+  no systematic evidence about which choices matter. We provide that
+  evidence. Using 1,028 Chapel Hill Expert Survey (CHES) evaluations
+  matched to 924 machine-readable party manifestos in 28 languages
+  (1999--2024), we benchmark 23 text representations crossed with three
+  training units (per-language, per-country, pooled multilingual) and
+  ten supervised regression models on all 73 CHES target dimensions,
+  under a single leakage-controlled repeated cross-validation protocol
+  with paired fold-level inference --- 1.82 million evaluated candidate
+  specifications. Three findings organize the results. First, domain
+  fine-tuning is decisive: a manifesto-tuned multilingual transformer
+  (ManifestoBERTa) beats its own frozen source checkpoint (XLM-R-large)
+  in 69% of 139,432 matched comparisons, a clean single-factor estimate
+  of the value of domain adaptation. Second, lightweight
+  contextualization (à la carte embeddings) contributes approximately
+  nothing at the document level --- a 49--50% win rate against its own
+  base vectors. Third, pooled multilingual training helps only in
+  genuinely shared representation spaces: unaligned static embeddings,
+  run as negative controls, fail as predicted, isolating the mechanism.
+  A single pooled multilingual model recovers left--right position with
+  cross-validated R² of 0.73 against experts --- roughly [65--74% ---
+  recheck after S3-TUNE] of the ceiling implied by expert disagreement
+  --- while internal dissent, blurring, and issue salience remain
+  largely unrecoverable from manifestos. We translate the benchmark
+  into measurement: per-target model selection by corrected paired
+  tests, conformal prediction intervals, and CHES-calibrated scores
+  that extend expert-survey coverage by a factor of 2.4 to 3.6.
+  [S3-FINAL: final coverage and interval numbers.]
+keywords: [party positions, text as data, expert surveys, transformers, benchmarking, conformal prediction]
+# bibliography: references.bib   # enable once the .bib is built from paper/lit/
+---
 
+<!--
 Draft v1 — 2026-12-06. Target: Political Analysis / PSRM, ~10,000 words.
 Stage-3 numbers still computing on the cluster appear as bracketed
 placeholders: [S3-TUNE], [S3-LOCO], [S3-TEMP], [S3-EXT], [S3-FINAL].
+Citations are plain-text author-year for now; references.bib does not
+exist yet — build it from paper/lit/ before switching to @citekeys.
+-->
 
-## Abstract
-
-Two decades after Wordscores, applied researchers who need party
-positions from political text face a bewildering menu of methods — word
-counts, static embeddings, contextualized embeddings, multilingual
-transformers, domain-adapted transformers — and almost no systematic
-evidence about which choices matter. We provide that evidence. Using
-1,028 Chapel Hill Expert Survey (CHES) evaluations matched to 924
-machine-readable party manifestos in 28 languages (1999–2024), we
-benchmark 23 text representations crossed with three training units
-(per-language, per-country, pooled multilingual) and ten supervised
-regression models on all 73 CHES target dimensions, under a single
-leakage-controlled repeated cross-validation protocol with paired
-fold-level inference — 1.82 million evaluated candidate specifications.
-Three findings organize the results. First, domain fine-tuning is
-decisive: a manifesto-tuned multilingual transformer (ManifestoBERTa)
-beats its own frozen source checkpoint (XLM-R-large) in 69% of 139,432
-matched comparisons, a clean single-factor estimate of the value of
-domain adaptation. Second, lightweight contextualization (à la carte
-embeddings) contributes approximately nothing at the document level —
-a 49–50% win rate against its own base vectors. Third, pooled
-multilingual training helps only in genuinely shared representation
-spaces: unaligned static embeddings, run as negative controls, fail as
-predicted, isolating the mechanism. A single pooled multilingual model
-recovers left–right position with cross-validated R² of 0.73 against
-experts — roughly [65–74% — recheck after S3-TUNE] of the ceiling
-implied by expert disagreement — while internal dissent, blurring, and
-issue salience remain largely unrecoverable from manifestos. We
-translate the benchmark into measurement: per-target model selection by
-corrected paired tests, conformal prediction intervals, and
-CHES-calibrated scores that extend expert-survey coverage by a factor of
-2.4 to 3.6. [S3-FINAL: final coverage and interval numbers.]
-
-## 1. Introduction
+# Introduction
 
 Party positions are among the most frequently used quantities in
 comparative politics, and political text is their most abundant source.
@@ -153,9 +177,9 @@ and expert-survey literatures. Section 3 details data and design.
 Section 4 reports the benchmark. Section 5 moves from benchmark to
 measurement. Section 6 distills guidance for applied researchers.
 
-## 2. Measuring party positions from text
+# Measuring party positions from text
 
-### 2.1 Unsupervised scaling and its identification problem
+## Unsupervised scaling and its identification problem
 
 The first generation of text-scaling methods split on whether known
 positions anchor the estimates. Wordscores (Laver, Benoit, and Garry
@@ -190,7 +214,7 @@ its 2003-vintage estimator did not. What replaced it — regularized
 regression on modern text representations — has never been benchmarked
 systematically in this domain. That is the gap this paper fills.
 
-### 2.2 From counts to embeddings to transformers
+## From counts to embeddings to transformers
 
 The representation side of the pipeline has its own trajectory. Dense
 word vectors (Mikolov et al. 2013; Pennington, Socher, and Manning
@@ -244,7 +268,7 @@ appendix design (masked texts, obscure-party subsamples, an open model)
 addresses it, and our out-of-fold pipeline predictions provide the
 supervised baseline such audits need.
 
-### 2.3 Expert surveys as the calibration target
+## Expert surveys as the calibration target
 
 Using CHES as ground truth requires defending both the target and the
 direction of inference. The expert-survey tradition runs from Castles
@@ -279,7 +303,7 @@ explicit no-information baselines, paired corrected inference
 (Dietterich 1998; Nadeau and Bengio 2003; Bouckaert and Frank 2004) —
 is built to that bar.
 
-### 2.4 The gap
+## The gap
 
 Each strand validates a piece; none benchmarks the pipeline.
 Representation papers validate intrinsically or on classification;
@@ -292,9 +316,9 @@ representation space. A fair factorial benchmark against the
 discipline's best-validated external criterion, with paired inference
 and leakage control, is the missing piece. We supply it.
 
-## 3. Design
+# Design
 
-### 3.1 Data: manifestos, expert scores, and their linkage
+## Data: manifestos, expert scores, and their linkage
 
 Texts come from the Manifesto Project corpus (Lehmann et al. 2025):
 5,231 machine-readable manifestos after deduplication to the latest
@@ -335,12 +359,12 @@ target otherwise. All 73 targets share one feature space per
 representation; targets differ in which manifestos are labeled
 (n = 221 to 924).
 
-### 3.2 Axis A: 23 text representations
+## Axis A: 23 text representations
 
 Representations are organized as the ladder applied researchers
-actually climb (Table 1), with each tier's inclusion justified by use
-in the literature, and — crucially — with specific pairs differing in
-exactly one factor.
+actually climb (@tbl-representations), with each tier's inclusion
+justified by use in the literature, and — crucially — with specific
+pairs differing in exactly one factor.
 
 **Tier 1: Bag-of-words (3).** Raw counts; relative frequencies (counts
 over document length), isolating the length effect; and TF-IDF, adding
@@ -378,11 +402,15 @@ tier. End-to-end fine-tuning on CHES itself is deliberately excluded
 from the main design — the main pipeline is always representation →
 supervised model — and is assessed as an appendix comparison.
 
+::: {#tbl-representations}
 [TABLE 1 HERE: the 23 representations, grouped by tier, with source,
 dimensionality, aggregations, and which clean single-factor pairs they
 form.]
 
-### 3.3 Axis B: training units
+The 23 text representations by tier
+:::
+
+## Axis B: training units
 
 The same features can be assembled into training sets three ways.
 Per-**language** models pool all manifestos sharing a language;
@@ -405,7 +433,7 @@ encoders are identical whichever unit they are assembled into, so the
 language/country comparison isolates effect heterogeneity rather than
 representation differences.
 
-### 3.4 Axis C: supervised models
+## Axis C: supervised models
 
 Ten models form a simple-to-flexible ladder, all common in political
 science: a mean-prediction dummy (the no-information floor that
@@ -418,7 +446,7 @@ and excluded as rare in applied political science (BART noted in a
 footnote). Scale-sensitive models are standardized within each training
 fold.
 
-### 3.5 Protocol: evaluation, leakage control, and inference
+## Protocol: evaluation, leakage control, and inference
 
 Every eligible candidate — a (representation × unit × group × model ×
 target) cell with at least 15 labeled documents and a non-constant
@@ -428,7 +456,7 @@ partitions. We report RMSE, MAE, median AE, and R², averaged over
 successful folds, plus the full vector of 25 fold RMSEs for every
 candidate: identical partitions make all comparisons paired at the fold
 level. Because CHES targets differ in scale and difficulty, the primary
-cross-target metric is skill = 1 − RMSE/RMSE_dummy, the proportional
+cross-target metric is skill = 1 − RMSE/RMSE~dummy~, the proportional
 error reduction over the mean predictor.
 
 Leakage control follows the Jankowski–Huber bar. Vocabularies and
@@ -456,9 +484,9 @@ ridge's closed-form CV represents the penalized-linear family in that
 unit, and the sparse models' contribution is fully observed in the
 language and country units).
 
-## 4. Results
+# Results
 
-### 4.1 The grid at a glance
+## The grid at a glance
 
 Of 1,819,624 candidate specifications, 788,134 pass the minimum-data
 screen and complete cross-validation; the rest are screened by the
@@ -470,15 +498,19 @@ model (ridge) is several times the spread across competent models
 within the best representation. Second, the model ladder behaves as
 theory predicts: OLS fails catastrophically where p ≫ n, the penalized
 linear models and gradient boosting are consistently strong, and
-nothing reliably beats ridge on transformer features — a 1,024-dimensional
-dense representation with CV-selected shrinkage is hard to improve on
-with 924 observations. Third, the dummy floor is not decorative:
-for the hardest targets, many expensively engineered candidates fail
-to clear it, which is precisely the information a benchmark should
-surface.
+nothing reliably beats ridge on transformer features — a
+1,024-dimensional dense representation with CV-selected shrinkage is
+hard to improve on with 924 observations. Third, the dummy floor is not
+decorative: for the hardest targets, many expensively engineered
+candidates fail to clear it, which is precisely the information a
+benchmark should surface.
 
+::: {#tbl-grid}
 [TABLE 2 HERE: mean skill by representation family × model family ×
 unit, eligible candidates, match_close. Full grid in Appendix B.]
+
+Grid summary: mean skill by representation, model, and unit
+:::
 
 The flagship configuration — ManifestoBERTa, pooled across all
 languages, fixed-window chunking, mean pooling, ridge — attains mean
@@ -487,15 +519,19 @@ dimensions are strong in absolute terms: cross-validated R² of 0.726
 (ridge) to 0.729 (GBRT) for general left–right (RMSE 1.17 on the 0–10
 CHES scale, against a dummy RMSE of 2.25), 0.712 for economic
 left–right, 0.623 for GAL/TAN, 0.624 for EU position, 0.639 for
-immigration policy, with n = 924 for the core axes (Table 3). A single
-multilingual model, trained once, produces these numbers for 28
-languages simultaneously.
+immigration policy, with n = 924 for the core axes
+(@tbl-flagship). A single multilingual model, trained once, produces
+these numbers for 28 languages simultaneously.
 
+::: {#tbl-flagship}
 [TABLE 3 HERE: flagship per-target results — ridge and GBRT R², RMSE,
 dummy RMSE, skill, n — for the core position targets and the hard
 targets; full 73-target table in Appendix B.]
 
-### 4.2 Fine-tuning is decisive; contextualization is not
+Flagship configuration: per-target performance
+:::
+
+## Fine-tuning is decisive; contextualization is not
 
 The two clean single-factor comparisons are the paper's analytical
 core, and they point in opposite directions.
@@ -505,7 +541,7 @@ all 139,432 specification pairs matched on every other grid dimension,
 the fine-tuned model wins 69.1%, with a median RMSE improvement of
 0.141 on CHES scales. On the flagship configuration's core dimensions
 the corrected paired tests are decisive: t between 6.0 and 11.3
-(p < 10⁻⁴) under GBRT and between 2.8 and 5.2 (p ≤ .011) under ridge.
+(p < 10^-4^) under GBRT and between 2.8 and 5.2 (p ≤ .011) under ridge.
 The effect is causally interpretable in the narrow, useful sense:
 same architecture, same checkpoint, same frozen deployment — the only
 difference is exposure to 1.7 million coded manifesto statements.
@@ -520,26 +556,30 @@ rather than embarrassing for ALC: the method was designed to induce
 vectors for rare words and short phrases (Khodak et al. 2018), and its
 political-science validation is intrinsic or term-level (Rodriguez,
 Spirling, and Stewart 2023; Wirsching et al. 2025). Our result marks a
-boundary condition: averaged into document vectors for thousands-of-
-words manifestos, the contextualizing transform washes out. Researchers
-using ALC for term-level description lose nothing; researchers hoping
-it upgrades document-level measurement gain nothing.
+boundary condition: averaged into document vectors for
+thousands-of-words manifestos, the contextualizing transform washes
+out. Researchers using ALC for term-level description lose nothing;
+researchers hoping it upgrades document-level measurement gain nothing.
 
 The juxtaposition is the lesson. Both upgrades are "contextual"; only
 one moves measurement. What matters is not sophistication in
 aggregating general-purpose semantics but exposure to the domain's own
 language of position-taking.
 
+::: {#fig-paired}
 [FIGURE 1 HERE: paired RMSE improvement distributions, mb−xlm and
 alc−wiki, with win rates; flagship NB test results inset.]
 
-### 4.3 Training units: pooling works only in shared spaces
+Paired RMSE improvements: fine-tuning vs contextualization
+:::
+
+## Training units: pooling works only in shared spaces
 
 Within the pooled unit (ridge, mean aggregation), the shared-space
 representations cluster far above the controls: ManifestoBERTa 0.260
 and XLM-R 0.158 mean skill (n = 146 target-cells each), aligned
 fastText 0.110, against 0.037–0.073 for the five unaligned controls
-(Table 4). The negative controls fail exactly as the shared-space
+(@tbl-pooled). The negative controls fail exactly as the shared-space
 mechanism predicts — pooling incommensurable coordinate systems with
 the same enlarged n yields skill at or below per-language levels —
 so pooled gains cannot be an n story. The aligned-versus-wiki-fastText
@@ -557,10 +597,20 @@ configuration on the core axes. The deployment implication is blunt:
 a single multilingual model suffices, and the per-language/per-country
 units earn their keep only as heterogeneity diagnostics.
 
-[TABLE 4 HERE: pooled-unit mean skill by representation, shared-space
-vs negative controls, from Section 4.3 numbers.]
+| Representation | Space | Mean skill (pooled, ridge × mean) |
+|---|---|---|
+| ManifestoBERTa | shared | 0.260 |
+| XLM-R-large | shared | 0.158 |
+| aligned-fastText | shared | 0.110 |
+| ALC-fastText | control | 0.073 |
+| ALC-GloVe | control | 0.055 |
+| fastText-Wiki | control | 0.052 |
+| fastText-CC+Wiki | control | 0.037 |
+| GloVe-Wiki | control | 0.037 |
 
-### 4.4 What manifestos can and cannot reveal
+: Pooled-unit mean skill: shared-space representations vs unaligned negative controls {#tbl-pooled}
+
+## What manifestos can and cannot reveal
 
 Performance is sharply structured by target type at matched sample
 sizes. Position-style targets (44 of 73) average skill 0.323 on the
@@ -580,7 +630,7 @@ transformer, recovers them — and they discipline downstream use: our
 released scores carry reliability flags, and dissent/blur/salience
 scores are flagged accordingly [S3-FINAL].
 
-### 4.5 How good is 0.73? The expert-reliability ceiling
+## How good is 0.73? The expert-reliability ceiling
 
 Expert targets are noisy, so perfect prediction of the latent position
 would not yield R² = 1 against observed CHES means. With roughly
@@ -590,19 +640,19 @@ and Slapin 2020), the attainable ceiling against observed scores is
 approximately R² ≈ .97–.98 on the core axes; our flagship 0.73 for
 left–right therefore represents roughly [65–74%, recheck after
 S3-TUNE] of what is attainable. The remaining gap is partly untuned
-headroom (Section 5.2) and partly substantive: experts integrate
+headroom (@sec-tuning) and partly substantive: experts integrate
 behavior, reputation, and coalition signals that manifestos do not
 carry. We regard closing the first component and characterizing the
 second as the right division of labor between this paper and its
 successors.
 
-## 5. From benchmark to measurement
+# From benchmark to measurement
 
 The benchmark's purpose is not a leaderboard but a defensible
 measurement pipeline. This section fixes the engine, tunes it, probes
 its transfer, and exports calibrated scores.
 
-### 5.1 Per-target engine selection
+## Per-target engine selection
 
 The engine is ManifestoBERTa × pooled × fixed chunking. Per target, the
 default model is ridge on mean-pooled vectors; challengers (ridge on
@@ -618,7 +668,7 @@ GBRT × mean. Selection raises mean cross-validated R² from 0.409 to
 0.417 — real but modest, confirming that representation, not model,
 carries the pipeline.
 
-### 5.2 Hyperparameter tuning
+## Hyperparameter tuning {#sec-tuning}
 
 Selected winners are tuned by nested cross-validation on the same
 fixed outer folds (ridge: an 81-point log-spaced penalty grid; GBRT:
@@ -630,7 +680,7 @@ so the tuned-versus-untuned comparison is perfectly paired.
 paired tests, chosen hyperparameters; expected gain +0.02–0.05 R² on
 priors. Job running on Argon (stage3_tune, submitted 2026-12-05).]
 
-### 5.3 Validation: transfer across countries, time, and sources
+## Validation: transfer across countries, time, and sources
 
 Three validation modules probe the deployment claim — that one pooled
 multilingual model can score manifestos beyond its training
@@ -656,7 +706,7 @@ linked through Party Facts.
 [PLACEHOLDER S3-EXT: correlations overall and per region; requires
 hand-built benchmark link file.]
 
-### 5.4 Calibrated scores with conformal intervals
+## Calibrated scores with conformal intervals
 
 The final models are refit on all labeled documents per target and
 applied to every manifesto with text. Uncertainty is quantified by
@@ -678,7 +728,7 @@ high/moderate/low reliability by benchmark skill.
 target, final export counts. The full dataset release is a companion
 paper; here it is previewed as the benchmark's product.]
 
-## 6. Discussion: guidance for applied researchers
+# Discussion: guidance for applied researchers
 
 The benchmark compresses into a recipe. (1) **Use a domain-fine-tuned
 multilingual encoder if one exists for your domain.** ManifestoBERTa's
@@ -700,21 +750,21 @@ launder a text score of the latter kind into downstream analysis.
 Scope conditions temper the recipe. Our criterion is CHES, so "works"
 means "recovers what experts perceive," inheriting experts' integration
 of extra-textual signals and their noise; the ceiling analysis bounds
-the second concern, and the external-benchmark module (Section 5.3)
-partially addresses the first. Our texts are manifestos — long,
-negotiated, deliberately public documents; transfer of these rankings
-to speeches or social media is an open question the design can be
-rerun on. The static-embedding tier compares families as used, not
-single factors, and our two causal claims are confined to the pairs
-constructed for them. Finally, two appendix studies complete the map:
-end-to-end fine-tuning of XLM-R-large on CHES directly (does
-task-specific representation learning beat the modular pipeline?), and
-zero/few-shot LLM scoring under masking and obscure-party subsampling
-(is LLM accuracy reading or recall? — the contamination audit the
-literature lacks), both evaluated against this paper's out-of-fold
-predictions on identical documents.
+the second concern, and the external-benchmark module partially
+addresses the first. Our texts are manifestos — long, negotiated,
+deliberately public documents; transfer of these rankings to speeches
+or social media is an open question the design can be rerun on. The
+static-embedding tier compares families as used, not single factors,
+and our two causal claims are confined to the pairs constructed for
+them. Finally, two appendix studies complete the map: end-to-end
+fine-tuning of XLM-R-large on CHES directly (does task-specific
+representation learning beat the modular pipeline?), and zero/few-shot
+LLM scoring under masking and obscure-party subsampling (is LLM
+accuracy reading or recall? — the contamination audit the literature
+lacks), both evaluated against this paper's out-of-fold predictions on
+identical documents.
 
-## 7. Conclusion
+# Conclusion
 
 Twenty years of text-as-data methods have produced an abundance of
 ways to turn party manifestos into positions and almost no evidence
@@ -732,9 +782,10 @@ intervals for thousands of party-years experts never scored — and a
 protocol that the next representation, the next encoder, and the next
 LLM can be held to.
 
----
+# References {.unnumbered}
 
-## References
+<!-- Plain-text references until references.bib is built from
+paper/lit/; then replace with @citekeys and delete this list. -->
 
 Angelopoulos, A. N., & Bates, S. (2023). Conformal prediction: A gentle
 introduction. *Foundations and Trends in Machine Learning, 16*(4),
@@ -990,6 +1041,10 @@ Randahl, D., Williams, J. P., & Hegre, H. (2026). Bin-conditional
 conformal prediction of fatalities from armed conflict. *Political
 Analysis, 34*(1), 96–108.
 
+Reimers, N., & Gurevych, I. (2019). Sentence-BERT: Sentence embeddings
+using Siamese BERT-networks. In *Proceedings of EMNLP-IJCNLP 2019*
+(pp. 3982–3992).
+
 Rheault, L., & Cochrane, C. (2020). Word embeddings for the analysis of
 ideological placement in parliamentary corpora. *Political Analysis,
 28*(1), 112–133.
@@ -1001,10 +1056,6 @@ what doesn't, and how to tell the difference for applied research.
 Rodriguez, P. L., Spirling, A., & Stewart, B. M. (2023). Embedding
 regression: Models for context-specific description and inference.
 *American Political Science Review, 117*(4), 1255–1274.
-
-Reimers, N., & Gurevych, I. (2019). Sentence-BERT: Sentence embeddings
-using Siamese BERT-networks. In *Proceedings of EMNLP-IJCNLP 2019*
-(pp. 3982–3992).
 
 Slapin, J. B., & Proksch, S.-O. (2008). A scaling model for estimating
 time-series party positions from texts. *American Journal of Political
@@ -1036,9 +1087,7 @@ Wirsching, E. M., Rodriguez, P. L., Spirling, A., & Stewart, B. M.
 Estimation, inference, and validation resources for 157 languages.
 *Political Analysis, 33*(2), 156–163.
 
----
-
-## Appendices (planned)
+# Appendices (planned) {.unnumbered}
 
 - **Appendix A.** Data construction in detail: CHES stack assembly
   (wave supplements, rename harmonization, scale harmonization,
@@ -1059,8 +1108,8 @@ Estimation, inference, and validation resources for 157 languages.
   scoring with obscure-party subsample (contamination audit), evaluated
   against this paper's out-of-fold predictions.
 
-## Draft notes (not part of the paper)
-
+<!--
+Draft notes (not part of the paper):
 - All Stage-2 numbers verified against the merged grid 2026-12-06
   (paper/numbers_stage2.md). NB t-ranges for the flagship fine-tuning
   tests are from the 2026-07-28 analysis (CLAUDE.md part 25); recompute
@@ -1071,3 +1120,4 @@ Estimation, inference, and validation resources for 157 languages.
 - CHES 2024 wave: cite chesdata.eu release notes alongside Jolly et al.
   (2022).
 - Word count (sections 1–7, excl. references/appendices): ~9,700.
+-->
