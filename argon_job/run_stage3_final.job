@@ -1,0 +1,52 @@
+#!/bin/bash
+#$ -cwd
+#$ -N stage3_final
+#$ -j y
+#$ -pe smp 16
+#$ -l h_rt=120:00:00
+#$ -M jchoi34@uiowa.edu
+#$ -m ea
+
+# Stage-3 final export job (CPU): OOF predictions, conformal intervals,
+# refit on all labeled docs, prediction export for every doc with features.
+# Run AFTER run_stage3_tune.job (needs rm/stage3/tuned_params.json) and
+# after the feature addendum GPU job (zero-label-language test features).
+#
+# Optional overrides at submit time (use '+' for commas, translated below):
+#   qsub -v TARGETS="lrgen+lrecon" argon_job/run_stage3_final.job
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export LC_CTYPE=en_US.UTF-8
+export PYTHONIOENCODING=UTF-8
+unset LANGUAGE
+
+module purge
+module load stack/2022.2
+module load stack/2022.2-base_arch
+
+source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
+
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
+mkdir -p logs
+
+conda activate party_pos
+
+TARGETS=${TARGETS:-all}
+TARGETS=${TARGETS//+/,}   # qsub -v treats commas as variable separators
+DATASET=${DATASET:-match_close}
+N_JOBS=${N_JOBS:--1}
+CONFORMAL_ALPHA=${CONFORMAL_ALPHA:-0.10}
+
+echo "=== stage3_final job configuration ==="
+echo "TARGETS=${TARGETS}"
+echo "DATASET=${DATASET}"
+echo "N_JOBS=${N_JOBS}"
+echo "CONFORMAL_ALPHA=${CONFORMAL_ALPHA}"
+echo "======================================"
+
+python code/stage3_final.py \
+  --targets "${TARGETS}" \
+  --dataset "${DATASET}" \
+  --n-jobs "${N_JOBS}" \
+  --conformal-alpha "${CONFORMAL_ALPHA}"
