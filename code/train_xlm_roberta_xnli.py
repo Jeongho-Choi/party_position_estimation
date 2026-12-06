@@ -56,6 +56,11 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 # checkpoint, so freezing the same model isolates the pure effect of its CMP
 # fine-tuning (same architecture, size, dim, and pretraining data).
 MODEL_NAME = "joeddav/xlm-roberta-large-xnli"
+# The XNLI repo ships only the slow (sentencepiece) tokenizer files; the
+# cluster env lacks sentencepiece/tiktoken, so loading it crashes. XNLI
+# fine-tuning does not change the vocabulary, so we load the IDENTICAL fast
+# tokenizer from the base checkpoint the model was fine-tuned from.
+TOKENIZER_NAME = "FacebookAI/xlm-roberta-large"
 DIM = 1024  # XLM-RoBERTa large hidden dimension
 
 # ================================
@@ -96,7 +101,7 @@ def load_model_and_tokenizer():
     print(f"[XLM-RoBERTa] Loading model: {MODEL_NAME}")
     print(f"[XLM-RoBERTa] Device: {DEVICE}")
 
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_NAME)
     model = AutoModel.from_pretrained(MODEL_NAME)
     model = model.to(DEVICE)
     model.eval()
