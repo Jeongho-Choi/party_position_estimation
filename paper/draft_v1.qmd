@@ -154,7 +154,10 @@ frozen XLM-R-large in 76.7% of 125,372 matched specification pairs
 (median RMSE improvement 0.18 on CHES scales), and the effect survives
 the party-grouped protocol intact — the fine-tuned model wins on 97% of
 the 73 targets, with 48 significant wins and zero significant losses
-under corrected paired tests. (2) Lightweight contextualization adds
+under corrected paired tests. A non-political fine-tuning control (the
+same checkpoint tuned on XNLI) decomposes the margin: roughly
+two-thirds is manifesto-specific learning, not the generic benefit of
+fine-tuning. (2) Lightweight contextualization adds
 approximately nothing at the document level: ALC embeddings beat their
 own base vectors in 54–55% of matched pairs with median RMSE
 improvements of 0.007–0.012 — and we show below that, for linear
@@ -412,9 +415,13 @@ windows; the corpus's own quasi-sentences, falling back to fixed where
 annotations are absent) × two poolings (mean over tokens and chunks;
 CLS). Type-level IDF weights are conceptually mismatched with
 token-level contextual vectors, so TF-IDF pooling is not used in this
-tier. End-to-end fine-tuning on CHES itself is deliberately excluded
-from the main design — the main pipeline is always representation →
-supervised model — and is assessed as an appendix comparison.
+tier. A third checkpoint variant — XLM-R-large fine-tuned on
+non-political natural-language inference (XNLI) — serves as a control
+in the results, separating the generic benefit of any fine-tuning from
+manifesto-specific learning. End-to-end fine-tuning on CHES itself is
+deliberately excluded from the main design — the main pipeline is
+always representation → supervised model — and is assessed as an
+appendix comparison.
 
 | Tier | Representation | Source | Dim. | Variants | (k) |
 |---|---|---|---|---|---|
@@ -622,14 +629,23 @@ interpretable in the narrow, useful sense: same architecture, same
 checkpoint, same frozen deployment — the only difference is exposure
 to 1.7 million coded manifesto statements. Domain adaptation, inherited
 for free from the Manifesto Project, is worth more than every other
-pipeline choice we measure. What the design cannot yet separate is how
-much of the gain is manifesto-specific learning versus the generic
-benefit any fine-tuning confers on a frozen encoder's sentence
-representations; a third arm — the same checkpoint fine-tuned on
-non-political natural-language inference (XNLI) — is being evaluated
-under the identical grouped protocol to decompose it.
-<!-- XNLI-PLACEHOLDER: insert mb-vs-xnli and xnli-vs-xlm grouped
-results when the Argon job completes. -->
+pipeline choice we measure.
+
+A third arm decomposes the gain. Any fine-tuning — on any task — can
+improve a frozen encoder's document representations simply by repairing
+them for sentence-level use, so "domain adaptation" could in principle
+be generic rather than domain-specific. We therefore add the same
+checkpoint fine-tuned on non-political natural-language inference
+(XNLI) and evaluate both contrasts under the identical grouped
+protocol. Generic fine-tuning is real but small: XNLI beats the frozen
+checkpoint on 86% of targets, but with a median ΔRMSE of 0.069 and only
+15 of 73 individually significant wins (none on general left–right).
+The domain-specific component is the large one: ManifestoBERTa beats
+the XNLI control on 94.5% of targets with a median ΔRMSE of 0.149 and
+43 significant wins against zero losses (flagship axes all p ≤ .006).
+Roughly two-thirds of the fine-tuning margin, and essentially all of
+its statistical decisiveness, comes from exposure to *manifesto*
+language specifically, not from fine-tuning per se.
 
 **Lightweight contextualization (ALC vs own base vectors).** Across
 60,822 matched pairs each (dummy pairs excluded as above), ALC-fastText
@@ -1135,8 +1151,9 @@ Draft notes (not part of the paper):
   win rates (fine-tuning 76.7%); salience vs dissent/blur split;
   aligned-fastText demoted to family comparison; codebook skill
   recomputed from oof_rmse (flags 48/20/5); conformal exchangeability
-  caveat; temporal EU worst cases; XNLI-PLACEHOLDER in §4.2 awaits the
-  Argon grouped-contrast job.
+  caveat; temporal EU worst cases.
+- 2026-12-07 part 2: XNLI decomposition filled in (§4.2): generic
+  86%/median .069/15 sig; CMP-specific 94.5%/median .149/43 sig.
 - S3-TUNE resolved 2026-12-06: tuning null (mean ΔR² −0.001, 5/73
   nominal sig ≈ expected false positives); ceiling wording updated.
 - Manifesto dataset citation must be the 2025a version (author list via
