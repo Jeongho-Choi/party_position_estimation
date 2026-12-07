@@ -157,32 +157,65 @@ fig.savefig(ASSETS / "fig_paired.pdf", bbox_inches="tight")
 plt.close(fig)
 print("wrote fig_paired.pdf")
 
-# ---- Table 3: flagship (verified numbers from paper/numbers_stage2.md) ----
-FLAG = [  # target, ridge R2, ridge RMSE, gbrt R2, dummy RMSE, skill, n
-    ("General left–right (lrgen)", .726, 1.173, .729, 2.252, .479, 924),
-    ("Economic left–right (lrecon)", .712, 1.154, .698, 2.163, .467, 924),
-    ("GAL/TAN (galtan)", .623, 1.540, .636, 2.521, .389, 924),
-    ("EU position", .624, 1.038, .624, 1.700, .389, 924),
-    ("Immigration policy", .639, 1.439, .651, 2.412, .403, 757),
-    ("Redistribution", .651, 1.211, .630, 2.067, .414, 680),
-    ("Social lifestyle", .638, 1.608, .633, 2.688, .402, 629),
-    ("Civil liberties vs order", .632, 1.399, .642, 2.320, .397, 678),
-    ("EU dissent", .130, 1.309, .117, 1.410, .071, 923),
-    ("EU salience", .242, 1.432, .269, 1.654, .134, 923),
-    ("Economic blurring", .211, 1.400, .200, 1.624, .138, 221),
-    ("GAL/TAN blurring", .081, 1.442, -.038, 1.542, .065, 221),
+# ---- Table 3: flagship (plain-CV numbers verified in paper/numbers_stage2.md;
+# grouped-CV numbers merged from rm/stage3/grouped_cv_results.csv) ----------
+FLAG = [  # label, code, ridge R2 (plain), ridge RMSE (plain), dummy RMSE, n
+    ("General left–right (lrgen)", "lrgen", .726, 1.173, 2.252, 924),
+    ("Economic left–right (lrecon)", "lrecon", .712, 1.154, 2.163, 924),
+    ("GAL/TAN (galtan)", "galtan", .623, 1.540, 2.521, 924),
+    ("EU position", "eu_position", .624, 1.038, 1.700, 924),
+    ("Immigration policy", "immigrate_policy", .639, 1.439, 2.412, 757),
+    ("Redistribution", "redistribution", .651, 1.211, 2.067, 680),
+    ("Social lifestyle", "sociallifestyle", .638, 1.608, 2.688, 629),
+    ("Civil liberties vs order", "civlib_laworder", .632, 1.399, 2.320, 678),
+    ("EU dissent", "eu_dissent", .130, 1.309, 1.410, 923),
+    ("EU salience", "eu_salience", .242, 1.432, 1.654, 923),
+    ("Economic blurring", "lrecon_blur", .211, 1.400, 1.624, 221),
+    ("GAL/TAN blurring", "galtan_blur", .081, 1.442, 1.542, 221),
 ]
-t3 = pd.DataFrame(FLAG, columns=[
-    "Target", "R² (ridge)", "RMSE (ridge)", "R² (GBRT)", "RMSE (dummy)",
-    "Skill", "n"])
+grp = pd.read_csv(ROOT / "rm/stage3/grouped_cv_results.csv")
+grp_mb = (grp[(grp.module == "pair:finetune_grouped")
+              & (grp.feature == "manifestoberta")]
+          .set_index("target_ches"))
+t3 = pd.DataFrame(FLAG, columns=["Target", "code", "R² (standard CV)",
+                                 "RMSE (standard CV)", "RMSE (dummy)", "n"])
+t3["R² (grouped CV)"] = t3.code.map(grp_mb.r2_mean)
+t3["RMSE (grouped CV)"] = t3.code.map(grp_mb.rmse_mean)
+t3["Skill (grouped)"] = t3.code.map(grp_mb.skill)
+t3 = t3[["Target", "R² (grouped CV)", "RMSE (grouped CV)",
+         "R² (standard CV)", "RMSE (standard CV)", "RMSE (dummy)",
+         "Skill (grouped)", "n"]]
 md_table(t3, ("Flagship engine (ManifestoBERTa × pooled × fixed chunking, "
-              "match~close~): cross-validated performance on core position "
-              "targets (top) and boundary targets (bottom). "
+              "ridge × mean, match~close~): party-grouped (primary) and "
+              "standard repeated-CV performance on core position targets "
+              "(top) and boundary targets (bottom). "
               "Skill = 1 − RMSE/RMSE~dummy~."),
          "tbl-flagship", ASSETS / "tbl_flagship.md")
 
+# ---- Leakage audit table (party-reshuffle, plain vs grouped CV) ------------
+rs = pd.read_csv(ROOT / "rm/stage3/grouped_reshuffle.csv")
+t_rs = (rs.groupby("cv_type").mean_skill
+        .agg(**{"Mean skill": "mean", "Max skill": "max"})
+        .reset_index().rename(columns={"cv_type": "CV protocol"}))
+t_rs["CV protocol"] = t_rs["CV protocol"].map(
+    {"plain": "Standard repeated 5×5", "grouped": "Party-grouped 5×5"})
+t_rs["Targets with skill > 0"] = [
+    int((rs[rs.cv_type == c].mean_skill > 0).sum()) for c in ("grouped", "plain")]
+md_table(t_rs, ("Leakage audit: skill of the flagship engine on party-level "
+                "label-reshuffled data (10 permutations per target, all 73 "
+                "targets). Positive skill under reshuffling indicates "
+                "party-identity leakage; its observed maximum under the "
+                "standard protocol is +0.042."),
+         "tbl-audit", ASSETS / "tbl_audit.md")
+
 # ---- Figure 2: the boundary (per-target skill dot plot) --------------------
 cb = pd.read_csv(ROOT / "rm/stage3/target_codebook.csv")
+# Skill must come from the displayed OOF RMSE, not the tuning-CV RMSE
+# (external review 2026-12-06); flags follow the recomputed skill.
+cb["skill"] = 1 - cb.oof_rmse / cb.dummy_rmse
+cb["reliability"] = np.where(cb.skill >= .25, "high",
+                             np.where(cb.skill >= .10, "moderate", "low"))
+print("reliability flags:", cb.reliability.value_counts().to_dict())
 BOUND = ("salience", "dissent", "blur")
 cb["kind"] = np.where(cb.target_ches.str.contains("|".join(BOUND)),
                       "salience / dissent / blurring", "position")

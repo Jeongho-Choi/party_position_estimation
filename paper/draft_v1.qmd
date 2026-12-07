@@ -9,6 +9,8 @@ date-format: long
 format:
   pdf:
     documentclass: article
+    pdf-engine: xelatex
+    mainfont: "Times New Roman"
     fontsize: 12pt
     geometry: margin=1in
     linestretch: 1.5
@@ -23,33 +25,37 @@ abstract: |
   word counts, static embeddings, contextualized embeddings,
   multilingual transformers, domain-adapted transformers --- and almost
   no systematic evidence about which choices matter. We provide that
-  evidence. Using 1,028 Chapel Hill Expert Survey (CHES) evaluations
+  evidence. Using 1,031 Chapel Hill Expert Survey (CHES) evaluations
   matched to 924 machine-readable party manifestos in 28 languages
   (1999--2024), we benchmark 23 text representations crossed with three
   training units (per-language, per-country, pooled multilingual) and
-  ten supervised regression models on all 73 CHES target dimensions,
-  under a single leakage-controlled repeated cross-validation protocol
-  with paired fold-level inference --- 1.82 million evaluated candidate
-  specifications. Three findings organize the results. First, domain
-  fine-tuning is decisive: a manifesto-tuned multilingual transformer
-  (ManifestoBERTa) beats its own frozen source checkpoint (XLM-R-large)
-  in 69% of 139,432 matched comparisons, a clean single-factor estimate
-  of the value of domain adaptation. Second, lightweight
+  ten supervised regression models on all 73 CHES target dimensions ---
+  1.82 million candidate specifications, 788,134 evaluated --- under a
+  leakage-controlled cross-validation protocol with paired fold-level
+  inference, and we report headline accuracy under party-grouped
+  cross-validation, with a label-reshuffling audit that bounds the
+  party-identity leakage standard protocols admit. Three findings
+  organize the results. First, domain fine-tuning is decisive: a
+  manifesto-tuned multilingual transformer (ManifestoBERTa) beats its
+  own frozen source checkpoint (XLM-R-large) in 77% of 125,372 matched
+  comparisons --- and, under party-grouped evaluation, on 97% of the 73
+  targets with zero significant reversals --- a clean single-factor
+  estimate of the value of domain adaptation. Second, lightweight
   contextualization (à la carte embeddings) contributes approximately
-  nothing at the document level --- a 49--50% win rate against its own
-  base vectors. Third, pooled multilingual training helps only in
-  genuinely shared representation spaces: unaligned static embeddings,
-  run as negative controls, fail as predicted, isolating the mechanism.
-  A single pooled multilingual model recovers left--right position with
-  cross-validated R² of 0.73 against experts --- roughly 65--75% of the
-  ceiling implied by expert disagreement, a gap that nested-CV
-  hyperparameter tuning does not close --- while internal dissent,
-  blurring, and issue salience remain
-  largely unrecoverable from manifestos. We translate the benchmark
-  into measurement: per-target model selection by corrected paired
-  tests, conformal prediction intervals with verified 90% coverage,
-  and CHES-calibrated scores that extend expert-survey coverage from
-  924 to 3,289 manifestos (2.4× within CHES countries, 3.6× overall).
+  nothing at the document level. Third, pooled multilingual training
+  helps only in genuinely shared representation spaces: unaligned
+  static embeddings, run as negative controls, fail as predicted,
+  isolating the mechanism. A single pooled multilingual model recovers
+  left--right position with party-grouped cross-validated R² of 0.66
+  (0.73 under standard CV) against experts --- roughly two-thirds of
+  the ceiling implied by expert disagreement, a gap that nested-CV
+  hyperparameter tuning does not close --- while internal dissent and
+  position blurring remain essentially unrecoverable from manifestos.
+  We translate the benchmark into measurement: per-target model
+  selection by corrected paired tests, conformal prediction intervals
+  with verified 90% coverage, and CHES-calibrated scores that extend
+  expert-survey coverage from 924 to 3,289 manifestos (2.4× within
+  CHES countries, 3.6× overall).
 keywords: [party positions, text as data, expert surveys, transformers, benchmarking, conformal prediction]
 bibliography: references.bib
 ---
@@ -104,7 +110,14 @@ boosting. Every candidate runs under an identical repeated five-fold,
 five-repeat cross-validation with a fixed fold partition, train-only
 vocabulary and weighting to exclude leakage, and Nadeau–Bengio corrected
 paired tests for all comparisons — 1.82 million candidate
-specifications, of which 788,134 clear the minimum-data screen.
+specifications, of which 788,134 clear the minimum-data screen. Because
+parties contribute multiple manifestos, document-level cross-validation
+can reward memorizing party identity rather than reading text; we
+therefore re-evaluate the headline configuration and both causal
+contrasts under party-grouped cross-validation — no party appears in
+both training and test folds — and audit the standard protocol with
+party-level label reshuffling, which bounds the leakage it admits at a
+skill of at most 0.04.
 
 The design does two things a scattered validation literature cannot.
 First, because several representation pairs differ in exactly one
@@ -126,20 +139,28 @@ Second, the benchmark disciplines claims that the field currently makes
 on faith. The cautionary tale of @dicocco2022populist and
 @jankowski2023when showed how easily a supervised pipeline can
 learn the wrong thing while passing a correlational validation. Our
-protocol is built against that failure mode: direct supervision on
+protocol is built against that failure mode — direct supervision on
 expert scores rather than propagated labels, strict train-only feature
 construction, an explicit no-information baseline for every target, and
-paired fold-level inference throughout.
+paired fold-level inference throughout — and, unlike prior validations,
+it measures the failure mode rather than merely guarding against it:
+the party-grouped protocol and the reshuffling audit quantify exactly
+how much of a standard CV number is party memorization (here, little —
+but not zero).
 
 Three results organize the findings. (1) Domain fine-tuning is the
 single most consequential choice in the pipeline: ManifestoBERTa beats
-frozen XLM-R-large in 69.1% of 139,432 matched specification pairs
-(median RMSE improvement 0.14 on CHES scales), with corrected paired
-t-statistics between 2.8 and 11.3 on the flagship configuration's core
-dimensions. (2) Lightweight contextualization adds approximately
-nothing at the document level: ALC embeddings beat their own base
-vectors in 49–50% of matched pairs — a coin flip — with median RMSE
-improvement of 0.000. The contrast between these two effects is the
+frozen XLM-R-large in 76.7% of 125,372 matched specification pairs
+(median RMSE improvement 0.18 on CHES scales), and the effect survives
+the party-grouped protocol intact — the fine-tuned model wins on 97% of
+the 73 targets, with 48 significant wins and zero significant losses
+under corrected paired tests. (2) Lightweight contextualization adds
+approximately nothing at the document level: ALC embeddings beat their
+own base vectors in 54–55% of matched pairs with median RMSE
+improvements of 0.007–0.012 — and we show below that, for linear
+models, an approximate null is algebraically expected, while the
+empirical result confirms it extends to the nonlinear and weighted
+cases where it was not. The contrast between these two effects is the
 paper's central substantive lesson: what improves text-based position
 measurement is not more sophisticated aggregation of general-purpose
 semantics, but exposure to the domain's own language of position-taking.
@@ -147,18 +168,20 @@ semantics, but exposure to the domain's own language of position-taking.
 pooled ManifestoBERTa attains a mean skill of 0.260 across all 73
 targets, against 0.037–0.073 for the unaligned negative controls, and
 pooled training matches per-language training for the shared-space
-representations — so a single multilingual model suffices, dramatically
-simplifying deployment.
+representations — so a single multilingual model suffices,
+substantially simplifying deployment.
 
 The benchmark also maps the limits of the enterprise. Position-style
 targets (left–right, economic, cultural, EU, immigration) are well
-recovered — cross-validated R² of 0.62–0.73 against experts on the
-flagship configuration, which is roughly 65–75% of the ceiling implied
-by inter-expert reliability. But
-dissent, position-blurring, and issue-salience targets remain largely
-out of reach (mean skill 0.19 versus 0.32 for positions, with several
-near zero) at identical sample sizes: manifestos state positions; they
-do not confess internal division or strategic ambiguity.
+recovered — party-grouped cross-validated R² of 0.53–0.66 against
+experts on the flagship configuration (0.62–0.73 under standard CV),
+roughly two-thirds of the ceiling implied by inter-expert reliability.
+But dissent and position-blurring targets are essentially
+unrecoverable (mean skill 0.10, versus 0.34 for positions, at identical
+sample sizes — and EU dissent's apparent signal vanishes entirely once
+party identity is held out), while issue salience is only partially
+recoverable (mean skill 0.24): manifestos state positions; they do not
+confess internal division or strategic ambiguity.
 
 Finally, we take the benchmark to its practical conclusion. A per-target
 selection rule chooses the winning model by corrected paired test;
@@ -407,10 +430,13 @@ supervised model — and is assessed as an appendix comparison.
 
 : The 23 text representations by tier. Clean single-factor contrasts:
 ManifestoBERTa vs frozen XLM-R-large (same checkpoint; CMP fine-tuning
-only), ALC vs Wiki vectors (same base vectors; contextualization only),
-aligned vs Wiki fastText (same base vectors; alignment transform only).
-Static-tier comparisons across families are confounded (corpus and
-architecture differ) and are reported as family comparisons.
+only) and ALC vs Wiki vectors (same base vectors; contextualization
+only). The aligned-fastText comparison is *not* single-factor: the
+RCSLS vectors are aligned from the original Wikipedia fastText release
+[@bojanowski2017enriching], not from the @wirsching2025multilanguage
+retrain used in Tier 2, so aligned-vs-Wiki differs in training run as
+well as alignment and is reported as a family comparison, like the
+rest of the static tier (where corpus and architecture also differ).
 {#tbl-representations}
 
 ## Axis B: training units
@@ -428,7 +454,9 @@ aligned fastText and the transformers reflect the shared space, the
 controls — which mix incommensurable coordinate systems but enjoy the
 same larger n — should fail; if gains reflect n alone, controls should
 gain equally. The wiki-fastText(pooled) versus aligned-fastText(pooled)
-contrast prices the alignment transform directly. Bag-of-words is
+contrast prices the value of a shared space within the static family
+(approximately: the two derive from different Wikipedia training runs,
+so the comparison is not single-factor). Bag-of-words is
 excluded from pooling on engineering grounds (a cross-language union
 vocabulary explodes the feature architecture), which we note as an
 engineering, not principled, exclusion. Document vectors from frozen
@@ -462,14 +490,40 @@ level. Because CHES targets differ in scale and difficulty, the primary
 cross-target metric is skill = 1 − RMSE/RMSE~dummy~, the proportional
 error reduction over the mean predictor.
 
-Leakage control follows the Jankowski–Huber bar. Vocabularies and
-TF-IDF weights are fit on training documents only, within the
-train/test definition above (test-only terms receive zero weight);
-penalized models select hyperparameters inside each training fold;
-no CHES-derived information enters any feature. One residual deviation
-is documented: the embedding scripts' minimum-term-frequency token
-prefilter counts over the full subset corpus (label-free, shared across
-targets) for runtime reasons.
+Document-level folds carry a known risk the field has mostly ignored
+since @jankowski2023when: 346 distinct parties stand behind the 924
+training documents, and the 175 parties contributing two or more
+manifestos cover 77% of the corpus, so a model can lower test error by
+recognizing a party's recurring vocabulary rather than by reading
+positions. We address this at three levels. First, the full grid runs
+under the standard protocol above — re-running 1.82 million candidates
+under grouped folds is neither feasible nor necessary, because
+within-grid *comparisons* pair candidates on identical folds, so any
+party-identity advantage accrues to both arms. Second, every headline
+accuracy claim and both single-factor contrasts are re-evaluated under
+**party-grouped cross-validation**: unique parties (CHES party
+identifiers, with CMP party codes as fallback) are permuted and split
+into five folds per repeat, five repeats, so no party ever appears in
+both training and test data; all paired tests re-run on the grouped
+folds. Third, a **label-reshuffling audit** in the spirit of
+@jankowski2023when quantifies the leakage directly: each party's labels
+are replaced by those of a randomly drawn donor party (10 permutations
+per target), and any positive skill on reshuffled data can only reflect
+party identification. The audit bounds the standard protocol's leakage
+at a skill of +0.042 in the worst of 73 targets (mean −0.007), while
+grouped folds eliminate it entirely (all 73 targets at or below zero;
+@tbl-audit in Appendix C). Party-grouped numbers are therefore reported
+as primary wherever absolute accuracy is claimed, with standard-CV
+numbers retained for comparability with the literature.
+
+Leakage control in feature construction follows the same bar.
+Vocabularies and TF-IDF weights are fit on training documents only,
+within the train/test definition above (test-only terms receive zero
+weight); penalized models select hyperparameters inside each training
+fold; no CHES-derived information enters any feature. One residual
+deviation is documented: the embedding scripts' minimum-term-frequency
+token prefilter counts over the full subset corpus (label-free, shared
+across targets) for runtime reasons.
 
 Inference uses the @nadeau2003inference corrected resampled t-test —
 fold-difference variance inflated by (1/25 + 1/4) for our 5×5 design —
@@ -506,20 +560,37 @@ nothing reliably beats ridge on transformer features — a
 hard to improve on with 924 observations. Third, the dummy floor is not
 decorative: for the hardest targets, many expensively engineered
 candidates fail to clear it, which is precisely the information a
-benchmark should surface.
+benchmark should surface. Fourth — a result worth stating bluntly —
+the frozen general-purpose transformer is *not* an upgrade over
+counting words: per-language, frozen XLM-R-large (mean skill 0.106)
+trails TF-IDF (0.137). A 1,024-dimensional multilingual encoder earns
+its keep here only through the shared space that enables pooling, or
+through domain fine-tuning; as a drop-in document representation it is
+worse than the 1990s baseline.
 
 {{< include assets/tbl_grid.md >}}
 
 The flagship configuration — ManifestoBERTa, pooled across all
 languages, fixed-window chunking, mean pooling, ridge — attains mean
-skill 0.269 (median 0.279) across all 73 targets, and the headline
-dimensions are strong in absolute terms: cross-validated R² of 0.726
-(ridge) to 0.729 (GBRT) for general left–right (RMSE 1.17 on the 0–10
-CHES scale, against a dummy RMSE of 2.25), 0.712 for economic
-left–right, 0.623 for GAL/TAN, 0.624 for EU position, 0.639 for
-immigration policy, with n = 924 for the core axes
-(@tbl-flagship). A single multilingual model, trained once, produces
-these numbers for 28 languages simultaneously.
+skill 0.269 (median 0.279) across all 73 targets under the standard
+protocol and 0.242 under party-grouped folds, and the headline
+dimensions are strong in absolute terms under the stricter, primary
+protocol: party-grouped cross-validated R² of 0.664 for general
+left–right (RMSE 1.29 on the 0–10 CHES scale, against a dummy RMSE of
+2.25), 0.638 for economic left–right, 0.555 for GAL/TAN, 0.532 for EU
+position, and 0.569 for immigration policy, with n = 924 for the core
+axes (@tbl-flagship).^[Under the standard protocol the same numbers
+read 0.726, 0.712, 0.623, 0.624, and 0.639: holding parties out costs
+the flagship axes 0.07–0.09 in R² — the measured size of the
+party-identity component that document-level CV absorbs, consistent
+with the reshuffling audit's bound. Small differences among published
+left–right RMSEs (1.173 grid CV; 1.160 Stage-3 out-of-fold; 1.171 on
+the deterministic tuning reassembly) reflect fold-partition and
+assembly-order differences across pipeline stages, not model changes.]
+Across the 65 targets evaluable under both protocols with the default
+engine, grouping parties costs a median 0.054 in R² (mean 0.058), and
+55 of 65 targets retain skill ≥ 0.10. A single multilingual model,
+trained once, produces these numbers for 28 languages simultaneously.
 
 {{< include assets/tbl_flagship.md >}}
 
@@ -529,25 +600,56 @@ The two clean single-factor comparisons are the paper's analytical
 core, and they point in opposite directions.
 
 **Domain fine-tuning (ManifestoBERTa vs frozen XLM-R-large).** Across
-all 139,432 specification pairs matched on every other grid dimension,
-the fine-tuned model wins 69.1%, with a median RMSE improvement of
-0.141 on CHES scales. On the flagship configuration's core dimensions
-the corrected paired tests are decisive: t between 6.0 and 11.3
-(p < 10^-4^) under GBRT and between 2.8 and 5.2 (p ≤ .011) under ridge.
-The effect is causally interpretable in the narrow, useful sense:
-same architecture, same checkpoint, same frozen deployment — the only
-difference is exposure to 1.7 million coded manifesto statements.
-Domain adaptation, inherited for free from the Manifesto Project,
-is worth more than every other pipeline choice we measure.
+all 125,372 specification pairs matched on every other grid dimension,
+the fine-tuned model wins 76.7%, with a median RMSE improvement of
+0.183 on CHES scales.^[The pair count excludes the mean-prediction
+dummy, whose predictions ignore the features: its RMSE is identical
+across representations, so every dummy pair is an exact zero that
+mechanically deflates the win rate (including it reads 69.1%).] The
+effect survives the party-grouped protocol intact: on the pooled unit,
+ManifestoBERTa beats frozen XLM-R on 71 of 73 targets (97.3%, median
+ΔRMSE 0.187), with 48 significant wins and zero significant losses
+under corrected paired tests on the grouped folds; on the flagship
+axes, grouped t runs from 3.6 to 6.0 (all p ≤ .0008). The fine-tuning
+margin is therefore not party memorization. Nor is it memorization of
+the fine-tuning corpus itself: ManifestoBERTa's training statements
+overlap our corpus, but splitting out-of-fold errors by whether a
+manifesto carries Manifesto Project annotations (a proxy for membership
+in its fine-tuning data: 801 member vs 123 non-member documents) shows
+*non-member* documents scored as well or better on every flagship axis
+(left–right out-of-fold RMSE 1.08 vs 1.17). The effect is causally
+interpretable in the narrow, useful sense: same architecture, same
+checkpoint, same frozen deployment — the only difference is exposure
+to 1.7 million coded manifesto statements. Domain adaptation, inherited
+for free from the Manifesto Project, is worth more than every other
+pipeline choice we measure. What the design cannot yet separate is how
+much of the gain is manifesto-specific learning versus the generic
+benefit any fine-tuning confers on a frozen encoder's sentence
+representations; a third arm — the same checkpoint fine-tuned on
+non-political natural-language inference (XNLI) — is being evaluated
+under the identical grouped protocol to decompose it.
+<!-- XNLI-PLACEHOLDER: insert mb-vs-xnli and xnli-vs-xlm grouped
+results when the Argon job completes. -->
 
 **Lightweight contextualization (ALC vs own base vectors).** Across
-67,580 matched pairs each, ALC-fastText beats wiki-fastText 49.2% of
-the time and ALC-GloVe beats wiki-GloVe 50.1% — coin flips — with
-median RMSE improvements of 0.0000 and 0.0001. The null is informative
-rather than embarrassing for ALC: the method was designed to induce
-vectors for rare words and short phrases [@khodak2018alacarte], and its
-political-science validation is intrinsic or term-level [@rodriguez2023embedding; @wirsching2025multilanguage]. Our result marks a
-boundary condition: averaged into document vectors for
+60,822 matched pairs each (dummy pairs excluded as above), ALC-fastText
+beats wiki-fastText 54.4% of the time and ALC-GloVe beats wiki-GloVe
+55.4%, with median RMSE improvements of 0.007 and 0.012 — materially
+zero on 0–10 scales. Under the party-grouped protocol the picture is
+identical: a 57% win rate across 488 per-language cells with median
+improvement 0.011. For the mean-aggregated, linear-model cells an
+approximate null is in fact algebraically expected: ALC applies one
+linear transform to each token's context average, so the mean-pooled
+document vector is approximately a fixed linear map of the base
+document vector — a reparameterization that linear models absorb. The
+benchmark's contribution is to show the null *also* holds where
+algebra does not force it: under TF-IDF weighting, under tree
+ensembles, and under grouped folds. The null is informative rather
+than embarrassing for ALC: the method was designed to induce vectors
+for rare words and short phrases [@khodak2018alacarte], and its
+political-science validation is intrinsic or term-level
+[@rodriguez2023embedding; @wirsching2025multilanguage]. Our result
+marks a boundary condition: averaged into document vectors for
 thousands-of-words manifestos, the contextualizing transform washes
 out. Researchers using ALC for term-level description lose nothing;
 researchers hoping it upgrades document-level measurement gain nothing.
@@ -561,8 +663,9 @@ language of position-taking.
 ManifestoBERTa against its own frozen source checkpoint (XLM-R-large) —
 the fine-tuning effect. Right: ALC-fastText against its base
 fastText-Wiki vectors — the contextualization effect. Positive values
-mean the first representation is better; dashed line marks the
-median.](assets/fig_paired.pdf){#fig-paired}
+mean the first representation is better; dashed line marks the median.
+Mean-prediction dummy pairs are excluded (their differences are
+identically zero by construction).](assets/fig_paired.pdf){#fig-paired}
 
 ## Training units: pooling works only in shared spaces
 
@@ -574,17 +677,23 @@ fastText 0.110, against 0.037–0.073 for the five unaligned controls
 mechanism predicts — pooling incommensurable coordinate systems with
 the same enlarged n yields skill at or below per-language levels —
 so pooled gains cannot be an n story. The aligned-versus-wiki-fastText
-contrast prices the RCSLS alignment itself: identical base vectors,
-one transform, roughly tripled pooled skill (0.110 vs 0.052). Within
-per-language training, alignment is approximately costless (42.8% win
-rate against unaligned wiki vectors, median ΔRMSE 0.000), so the
-alignment step buys cross-lingual pooling without sacrificing
-monolingual performance.
+contrast prices a shared space within the static family: moving from
+unaligned to RCSLS-aligned Wikipedia vectors roughly doubles pooled
+skill (0.110 vs 0.052) — though, as @tbl-representations notes, the two
+derive from different Wikipedia training runs, so this is a family
+comparison, not a single-factor estimate. Within per-language training,
+alignment is approximately costless (a 46.4% win rate against unaligned
+wiki vectors, median ΔRMSE −0.007), so the alignment step buys
+cross-lingual pooling without sacrificing monolingual performance.
 
 For the transformers, pooled training matches or exceeds per-language
 training while estimating one model instead of twenty-eight; pooled
 ManifestoBERTa is indistinguishable from its best per-language
-configuration on the core axes. The deployment implication is blunt:
+configuration on the core axes. (The comparison is between training
+units, not matched samples — pooled candidates face all languages'
+documents while per-language candidates face their own — so we read it
+as a deployment comparison, which is the question practitioners face,
+rather than a causal estimate.) The deployment implication is blunt:
 a single multilingual model suffices, and the per-language/per-country
 units earn their keep only as heterogeneity diagnostics.
 
@@ -604,18 +713,27 @@ units earn their keep only as heterogeneity diagnostics.
 ## What manifestos can and cannot reveal
 
 Performance is sharply structured by target type at matched sample
-sizes. Position-style targets (44 of 73) average skill 0.323 on the
-flagship engine; dissent, blurring, and salience targets (29) average
-0.187, several indistinguishable from the dummy floor. The clearest
-contrasts hold n fixed: EU position (n = 923, R² 0.624) against EU
-dissent (n = 923, R² 0.130) and EU salience (n = 923, R² 0.242);
-economic left–right (R² 0.712) against economic blurring (n = 221,
-R² 0.211) and GAL/TAN blurring (R² 0.081). The pattern is substantive,
-not statistical: a manifesto is a party's negotiated public statement
-of position. Internal dissent is what the document exists to conceal;
-strategic blurring manifests as what is *not* written; and CHES
-salience asks experts about overall party emphasis, not manifesto
-emphasis.
+sizes, and the structure has two distinct steps rather than one.
+Position-style targets (44 of 73) average out-of-fold skill 0.340 on
+the final engine. Salience targets (21) are *partially* recoverable —
+mean skill 0.237, with nine reaching the high-reliability threshold
+(corruption salience 0.374) — manifesto emphasis evidently carries real
+information about perceived party emphasis, just less than it carries
+about positions. Dissent and blurring targets (8) are essentially
+unrecoverable: mean skill 0.104, several indistinguishable from the
+dummy floor. The clearest contrasts hold n fixed: EU position (n = 923,
+grouped R² 0.532) against EU dissent (n = 923, grouped R² −0.05) and EU
+salience (grouped R² 0.154); economic left–right (grouped R² 0.638)
+against economic blurring (n = 221, R² 0.186) and GAL/TAN blurring
+(R² 0.114). The party-grouped protocol sharpens the boundary: EU
+dissent's apparent standard-CV signal (R² 0.130) vanishes entirely once
+party identity is held out — what looked like weak dissent recovery was
+party recognition. The pattern is substantive, not statistical: a
+manifesto is a party's negotiated public statement of position.
+Internal dissent is what the document exists to conceal; strategic
+blurring manifests as what is *not* written; and CHES salience asks
+experts about overall party emphasis, which manifesto emphasis tracks
+only in part.
 
 ![Out-of-fold skill for all 73 CHES targets on the final
 per-target engine. Position-style targets (accent) separate cleanly
@@ -624,20 +742,29 @@ the reliability-flag thresholds.](assets/fig_boundary.pdf){#fig-boundary width="
 
 These are boundary results for the entire text-as-data
 enterprise — no representation in the grid, including the fine-tuned
-transformer, recovers them — and they discipline downstream use (@fig-boundary): our
-released scores carry reliability flags (46 of 73 targets high,
-21 moderate, 6 low), and five of the six low flags fall on dissent and
-blurring targets (the sixth is a small-n EU policy item, n = 78).
+transformer, recovers dissent or blurring — and they discipline
+downstream use (@fig-boundary): our released scores carry reliability
+flags (48 of 73 targets high, 20 moderate, 5 low), and every low flag
+falls on a dissent or blurring target.
 
-## How good is 0.73? The expert-reliability ceiling
+## How good is 0.66? The expert-reliability ceiling
 
 Expert targets are noisy, so perfect prediction of the latent position
 would not yield R² = 1 against observed CHES means. With roughly
 fifteen experts per party and published inter-expert reliabilities
-[@steenbergen2007evaluating; @hooghe2010reliability; @lindstadt2020when], the attainable ceiling against observed scores is
-approximately R² ≈ .97–.98 on the core axes; our flagship 0.73 for
-left–right therefore represents roughly 65–75% of what is attainable.
-Nested-CV hyperparameter tuning recovers none of the remaining gap
+[@steenbergen2007evaluating; @hooghe2010reliability; @lindstadt2020when],
+the attainable ceiling against observed scores is approximately
+R² ≈ .96–.98 on the core axes;^[By the Spearman–Brown step-up, a
+k-expert mean with single-expert reliability r has reliability
+kr/(1 + (k−1)r); at k = 15 and r between 0.6 and 0.8 — the range the
+cited reliability studies report for the core axes — the mean's
+reliability, which bounds attainable R² against the observed score, is
+0.96–0.98. CHES panel sizes vary by party and wave, so this is an
+approximation, not a per-target bound.] our party-grouped 0.66 for
+left–right therefore represents roughly two-thirds of what is
+attainable (standard CV's 0.73 reads as ~75%, but 0.06–0.09 of that is
+the party-identity component the grouped protocol removes). Nested-CV
+hyperparameter tuning recovers none of the remaining gap
 (@sec-tuning), so the gap is substantive rather than a tuning
 artifact: experts integrate behavior, reputation, and coalition
 signals that manifestos do not carry. Characterizing that residual —
@@ -664,7 +791,11 @@ where the CLS token's summary view evidently captures emphasis
 structure mean pooling dilutes), and one (immigration dissent) to
 GBRT × mean. Selection raises mean cross-validated R² from 0.409 to
 0.417 — real but modest, confirming that representation, not model,
-carries the pipeline.
+carries the pipeline. Selection and tuning operate on the standard-CV
+fold record (the shared 25-fold vectors that make paired tests
+possible); re-evaluating the selected engines under party-grouped
+folds reproduces the expected gap (mean R² 0.038 lower across the
+selected targets) without changing any selection.
 
 ## Hyperparameter tuning {#sec-tuning}
 
@@ -699,9 +830,12 @@ held-out fit (replaying tuned parameters would leak).
 
 **Leave-one-country-out.** Per (target, country), all of a country's
 labeled manifestos are held out; the pooled model trains on the rest
-(1,952 country-folds over the 73 targets). Scoring a never-seen
-country costs about 14% in RMSE at the median: the held-out-RMSE to
-within-CV-RMSE ratio has median 1.14 (IQR 1.09–1.22) across targets,
+(1,952 country-folds over the 73 targets). Country holdout subsumes
+party holdout — every party of a held-out country is unseen — so this
+module is an even stricter cousin of the party-grouped protocol.
+Scoring a never-seen country costs about 14% in RMSE at the median: the
+held-out-RMSE to within-CV-RMSE ratio has median 1.14 (IQR 1.09–1.22)
+across targets,
 and the flagship axes sit in the same band (general left–right 1.21,
 economic left–right 1.19, GAL/TAN 1.13, EU position 1.22, immigration
 policy 1.28). Absolute performance remains useful under this hardest
@@ -722,7 +856,12 @@ targets with enough pre-2015 training data and post-2016 test data,
 the temporal-to-CV RMSE ratio has median 1.06 (IQR 1.03–1.16), and
 general left–right reaches test R² = 0.74 on 2017+ manifestos from a
 model trained on at most 624 pre-2015 documents — matching the
-full-sample CV figure. The signed errors carry a substantive
+full-sample standard-CV figure. The exceptions are EU items: EU
+position is the worst flagship case (ratio 1.33, test R² 0.43) and EU
+asylum the worst overall (1.49), consistent with the post-2015 EU
+agenda — the refugee crisis, Brexit — reorganizing how parties write
+about Europe in ways a ≤2014 model cannot anticipate. The signed
+errors carry a substantive
 diagnostic rather than a model failure: post-2017 parties score
 systematically to the right of what a ≤2014 model predicts (mean
 error +0.35 on general left–right, +0.46 economic, +0.49 immigration
@@ -794,8 +933,8 @@ The final models are refit on all labeled documents per target and
 applied to every manifesto with text. Uncertainty is quantified by
 split-conformal prediction [@vovk2005algorithmic; @lei2018distribution]: out-of-fold absolute residuals from the same repeated-CV
 protocol yield finite-sample-corrected interval half-widths at 90%
-nominal coverage, following the only published political-science
-application of conformal inference to date [@randahl2026bin]. Out-of-fold predictions are exported alongside final
+nominal coverage, following one of the few applications of conformal
+inference in political science to date [@randahl2026bin]. Out-of-fold predictions are exported alongside final
 scores: they are the ingredients required for bias-corrected downstream
 use of predicted covariates [@fong2021machine; @egami2023using]
 and the honest baseline for any future LLM comparison. Coverage
@@ -805,13 +944,22 @@ CHES countries (2.44×, reaching back to 1945 in some countries) and
 never surveyed by CHES (3.56×).^[Of the 3,290 manifestos with text,
 one (an Italian document missing language metadata) cannot be scored;
 every other document receives all 73 targets.] Each score is flagged
-high/moderate/low reliability by benchmark skill (46/21/6 targets).
+high/moderate/low reliability by benchmark skill (48/20/5 targets).
 
-The released intervals are honest in two senses. First, calibration
-is verified: against the 90% nominal level, realized out-of-fold
+The released intervals are honest in two senses, with one limit stated
+plainly. First, calibration is verified where conformal theory
+guarantees it: against the 90% nominal level, realized out-of-fold
 coverage is 90.1–93.0% across all 73 targets (mean 90.7%) — the
 finite-sample correction makes the intervals slightly conservative,
-never anticonservative. Second, they are wide where they should be.
+never anticonservative. The limit is exchangeability: conformal
+validity holds for documents exchangeable with the calibration set,
+and the unlabeled corpus — new parties, earlier decades, never-surveyed
+countries — is precisely where exchangeability weakens. The
+party-grouped and leave-one-country-out error rates above are the
+honest guide to interval width in those strata (roughly 10–30% wider
+than the labeled-set calibration suggests), and the reliability flags
+and per-country bias tables are released so users can widen
+accordingly. Second, the intervals are wide where they should be.
 The median 90% half-width is ±1.86 CHES points for general left–right
 and ±2.11 across all targets — roughly 1.1× the target's own standard
 deviation for high-reliability targets and larger for low-skill ones.
@@ -827,20 +975,26 @@ companion paper; here it is previewed as the benchmark's product.
 
 The benchmark compresses into a recipe. (1) **Use a domain-fine-tuned
 multilingual encoder if one exists for your domain.** ManifestoBERTa's
-margin over its own frozen source checkpoint dwarfs every other
-pipeline effect we measure; the Manifesto Project's fine-tuning is
-inherited free. (2) **Pool across languages — but only in a shared
-space.** One pooled multilingual model matched per-language training
-here; if your representation is not aligned or natively multilingual,
-pooling will quietly fail, as our negative controls show. (3) **Ridge
-is enough.** On dense transformer features at social-science sample
-sizes, CV-penalized ridge was not reliably beaten by anything,
-including boosted trees; spend your complexity budget on the
-representation. (4) **Check the floor.** Report skill against a mean
-predictor; on hard targets, sophisticated pipelines routinely fail to
-clear it. (5) **Respect the boundary.** Positions are recoverable from
-manifestos; dissent, blurring, and salience largely are not — do not
-launder a text score of the latter kind into downstream analysis.
+margin over its own frozen source checkpoint exceeds every other
+pipeline effect we measure, and it survives party-grouped evaluation;
+the Manifesto Project's fine-tuning is inherited free. (2) **Pool
+across languages — but only in a shared space.** One pooled
+multilingual model matched per-language training here; if your
+representation is not aligned or natively multilingual, pooling will
+quietly fail, as our negative controls show. (3) **Ridge is enough.**
+On dense transformer features at social-science sample sizes,
+CV-penalized ridge was not reliably beaten by anything, including
+boosted trees; spend your complexity budget on the representation.
+(4) **Check the floor.** Report skill against a mean predictor; on
+hard targets, sophisticated pipelines routinely fail to clear it.
+(5) **Group your cross-validation by the unit that repeats.** Parties
+recur across elections; document-level CV let party identity inflate
+our own headline R² by 0.07–0.09, and a party-reshuffling audit is a
+cheap way to measure the inflation in any supervised text pipeline.
+(6) **Respect the boundary.** Positions are recoverable from
+manifestos and salience partially so; dissent and blurring are not —
+do not launder a text score of the latter kind into downstream
+analysis.
 
 Scope conditions temper the recipe. Our criterion is CHES, so "works"
 means "recovers what experts perceive," inheriting experts' integration
@@ -866,11 +1020,13 @@ ways to turn party manifestos into positions and almost no evidence
 about which to choose. We benchmarked the full modern pipeline — 23
 representations, three training units, ten models, 73 expert-survey
 targets, 28 languages — under one leakage-controlled, paired-inference
-protocol. The answer has a shape: domain fine-tuning towers over every
-other choice; fashionable intermediate upgrades can contribute nothing;
-multilingual pooling works for exactly the reason it should; simple
-penalized regression on good representations is the efficient frontier;
-and some quantities that the field would love to extract from
+protocol, with every headline number re-earned under party-grouped
+evaluation and the leakage of the standard protocol measured rather
+than assumed away. The answer has a shape: domain fine-tuning outweighs
+every other choice; fashionable intermediate upgrades can contribute
+nothing; multilingual pooling works for exactly the reason it should;
+simple penalized regression on good representations is the efficient
+frontier; and some quantities that the field would love to extract from
 manifestos are not in manifestos. The product is a measurement
 instrument with known error — CHES-calibrated positions with conformal
 intervals for thousands of party-years experts never scored — and a
@@ -907,14 +1063,36 @@ deduplication. The result: 5,231 manifestos, 1,031 labeled party-years,
 
 # Appendix C: Robustness {.unnumbered}
 
-Label variant: the match~avg~ labels (averaging CHES waves within an
-election cycle instead of taking the temporally closest wave) are
+**Leakage audit.** Following @jankowski2023when, each party's labels
+are replaced by a randomly drawn donor party's labels (10 permutations
+per target, flagship engine). Any skill on reshuffled data can only be
+party identification. @tbl-audit shows the result: under the standard
+protocol, reshuffled skill is positive for 34 of 73 targets but never
+exceeds +0.042 (mean −0.007); under party-grouped folds it is negative
+for all 73. The gap between the two reshuffled means (≈0.07) matches
+the observed grouped-vs-standard R² drop on real labels, confirming
+that party identity — not any subtler channel — is what grouping
+removes, and that its size is bounded and small.
+
+{{< include assets/tbl_audit.md >}}
+
+**Fine-tuning-corpus membership.** ManifestoBERTa's fine-tuning data
+overlap our corpus. Splitting out-of-fold errors by whether a document
+carries Manifesto Project annotations (the membership proxy: 801
+member, 123 non-member documents), non-member documents score as well
+or better on four of five flagship axes (left–right OOF RMSE 1.08 vs
+1.17; economic 1.12 vs 1.15; GAL/TAN 1.44 vs 1.53; immigration 1.16 vs
+1.42; EU position 1.03 vs 1.00) — the opposite of a memorization
+signature.
+
+**Label variant.** The match~avg~ labels (averaging CHES waves within
+an election cycle instead of taking the temporally closest wave) are
 indistinguishable from match~close~ (median paired skill difference
-0.000 across the grid); match~close~ is primary throughout. Pooling
-variant: CLS and mean token pooling are near-tied on the flagship
+0.000 across the grid); match~close~ is primary throughout. **Pooling
+variant.** CLS and mean token pooling are near-tied on the flagship
 engine; the Stage-3 selection rule (@sec-selection) lets CLS win only
-where a corrected paired test says so (7 of 73 targets). Chunking:
-fixed-window chunking dominates quasi-sentence chunking on the
+where a corrected paired test says so (7 of 73 targets). **Chunking.**
+Fixed-window chunking dominates quasi-sentence chunking on the
 flagship engine and is used throughout. Full tables in the
 replication materials.
 
@@ -952,10 +1130,13 @@ positioning, separating reading from memorization.
 
 <!--
 Draft notes (not part of the paper):
-- All Stage-2 numbers verified against the merged grid 2026-12-06
-  (paper/numbers_stage2.md). NB t-ranges for the flagship fine-tuning
-  tests are from the 2026-07-28 analysis (CLAUDE.md part 25); recompute
-  alongside the matched-pair recount before submission.
+- 2026-12-07 revision: party-grouped CV adopted as primary protocol
+  (rm/stage3/grouped_cv_*.csv, grouped_reshuffle.csv); dummy-excluded
+  win rates (fine-tuning 76.7%); salience vs dissent/blur split;
+  aligned-fastText demoted to family comparison; codebook skill
+  recomputed from oof_rmse (flags 48/20/5); conformal exchangeability
+  caveat; temporal EU worst cases; XNLI-PLACEHOLDER in §4.2 awaits the
+  Argon grouped-contrast job.
 - S3-TUNE resolved 2026-12-06: tuning null (mean ΔR² −0.001, 5/73
   nominal sig ≈ expected false positives); ceiling wording updated.
 - Manifesto dataset citation must be the 2025a version (author list via
