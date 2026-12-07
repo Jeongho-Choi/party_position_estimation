@@ -40,7 +40,9 @@ abstract: |
   own frozen source checkpoint (XLM-R-large) in 77% of 125,372 matched
   comparisons --- and, under party-grouped evaluation, on 97% of the 73
   targets with zero significant reversals --- a clean single-factor
-  estimate of the value of domain adaptation. Second, lightweight
+  estimate of the value of CMP-supervised domain fine-tuning, of which
+  a non-political fine-tuning control attributes roughly two-thirds to
+  the manifesto-specific component. Second, lightweight
   contextualization (à la carte embeddings) contributes approximately
   nothing at the document level. Third, pooled multilingual training
   helps only in genuinely shared representation spaces: unaligned
@@ -123,9 +125,10 @@ The design does two things a scattered validation literature cannot.
 First, because several representation pairs differ in exactly one
 factor, the benchmark yields clean attributions rather than horse-race
 rankings. ManifestoBERTa is XLM-R-large fine-tuned on Manifesto Project
-annotations — the same checkpoint, differing only in domain adaptation —
-so their gap is a paired, significance-tested estimate of what domain
-fine-tuning is worth for position measurement. À la carte (ALC)
+annotations — the same checkpoint, differing only in that supervised
+fine-tuning — so their gap is a paired, significance-tested estimate of
+what CMP-supervised domain fine-tuning is worth for position
+measurement. À la carte (ALC)
 embeddings are induced from the same base vectors they contextualize
 [@khodak2018alacarte; @wirsching2025multilanguage], so their gap isolates
 lightweight contextualization. And pooled multilingual training is run
@@ -156,8 +159,9 @@ the party-grouped protocol intact — the fine-tuned model wins on 97% of
 the 73 targets, with 48 significant wins and zero significant losses
 under corrected paired tests. A non-political fine-tuning control (the
 same checkpoint tuned on XNLI) decomposes the margin: roughly
-two-thirds is manifesto-specific learning, not the generic benefit of
-fine-tuning. (2) Lightweight contextualization adds
+two-thirds is specific to the CMP-supervised manifesto fine-tuning,
+not the generic benefit any fine-tuning confers on a frozen encoder.
+(2) Lightweight contextualization adds
 approximately nothing at the document level: ALC embeddings beat their
 own base vectors in 54–55% of matched pairs with median RMSE
 improvements of 0.007–0.012 — and we show below that, for linear
@@ -166,7 +170,10 @@ empirical result confirms it extends to the nonlinear and weighted
 cases where it was not. The contrast between these two effects is the
 paper's central substantive lesson: what improves text-based position
 measurement is not more sophisticated aggregation of general-purpose
-semantics, but exposure to the domain's own language of position-taking.
+semantics, but supervised exposure to the domain's own language of
+position-taking — here, manifesto statements labeled with the CMP
+coding scheme, whose language and coding supervision the available
+checkpoints do not let us separate.
 (3) Pooled multilingual training works, but only in shared spaces:
 pooled ManifestoBERTa attains a mean skill of 0.260 across all 73
 targets, against 0.037–0.073 for the unaligned negative controls, and
@@ -304,7 +311,12 @@ manifesto-derived scores the outlier, exhibiting centrist bias [@marks2007crossv
 hand-coding carries substantial quasi-sentence-level misclassification
 [@mikhaylov2012coder]. This jointly justifies our design:
 learn expert targets from raw manifesto text, using the CMP's coded
-scales as neither target nor feature.
+scales as neither target nor feature.^[With one qualification the
+results section makes explicit: ManifestoBERTa, the winning
+representation, was itself fine-tuned on statements labeled with the
+CMP coding scheme, so the coding categories (not the scale scores)
+enter the pipeline through that representation. Section 4.2's XNLI
+control prices what that imported supervision adds.]
 
 Expert measures are nonetheless noisy — finite panels, aggregation
 choices [@lindstadt2020when] — which matters in two
@@ -618,18 +630,23 @@ ManifestoBERTa beats frozen XLM-R on 71 of 73 targets (97.3%, median
 ΔRMSE 0.187), with 48 significant wins and zero significant losses
 under corrected paired tests on the grouped folds; on the flagship
 axes, grouped t runs from 3.6 to 6.0 (all p ≤ .0008). The fine-tuning
-margin is therefore not party memorization. Nor is it memorization of
-the fine-tuning corpus itself: ManifestoBERTa's training statements
-overlap our corpus, but splitting out-of-fold errors by whether a
-manifesto carries Manifesto Project annotations (a proxy for membership
-in its fine-tuning data: 801 member vs 123 non-member documents) shows
-*non-member* documents scored as well or better on every flagship axis
-(left–right out-of-fold RMSE 1.08 vs 1.17). The effect is causally
-interpretable in the narrow, useful sense: same architecture, same
-checkpoint, same frozen deployment — the only difference is exposure
-to 1.7 million coded manifesto statements. Domain adaptation, inherited
-for free from the Manifesto Project, is worth more than every other
-pipeline choice we measure.
+margin is therefore not party memorization. Direct memorization of the
+fine-tuning corpus also leaves no positive signature: splitting
+out-of-fold errors by whether a manifesto carries Manifesto Project
+annotations (a proxy for membership in ManifestoBERTa's fine-tuning
+data: 801 member vs 123 non-member documents) shows *non-member*
+documents scored as well or better on four of five flagship axes
+(left–right out-of-fold RMSE 1.08 vs 1.17) — though the split is
+suggestive rather than dispositive, because unannotated manifestos are
+not a random subset (they concentrate in pre-2010 Western Europe, with
+slightly lower label dispersion), the diagnostic it provides is the
+absence of the degradation that a memorization account predicts. The
+effect is causally interpretable in the narrow, useful sense: same
+architecture, same checkpoint, same frozen deployment — the only
+difference is the fine-tuning intervention: supervised training on
+1.7 million manifesto statements labeled with the CMP's policy coding
+scheme. That intervention, inherited for free from the Manifesto
+Project, is worth more than every other pipeline choice we measure.
 
 A third arm decomposes the gain. Any fine-tuning — on any task — can
 improve a frozen encoder's document representations simply by repairing
@@ -640,12 +657,23 @@ checkpoint fine-tuned on non-political natural-language inference
 protocol. Generic fine-tuning is real but small: XNLI beats the frozen
 checkpoint on 86% of targets, but with a median ΔRMSE of 0.069 and only
 15 of 73 individually significant wins (none on general left–right).
-The domain-specific component is the large one: ManifestoBERTa beats
-the XNLI control on 94.5% of targets with a median ΔRMSE of 0.149 and
-43 significant wins against zero losses (flagship axes all p ≤ .006).
+The domain component is the large one: ManifestoBERTa beats the XNLI
+control on 94.5% of targets with a median ΔRMSE of 0.149 and 43
+significant wins against zero losses (flagship axes all p ≤ .006).
 Roughly two-thirds of the fine-tuning margin, and essentially all of
-its statistical decisiveness, comes from exposure to *manifesto*
-language specifically, not from fine-tuning per se.
+its statistical decisiveness, is specific to the manifesto fine-tuning
+rather than generic. One confound remains inside that component, and we
+state it rather than resolve it: ManifestoBERTa's fine-tuning is
+*supervised* — statements labeled with the CMP policy coding scheme —
+so exposure to manifesto language and supervision by the CMP's coding
+categories are bundled, and no checkpoint exists that separates them
+(that would require pretraining on raw manifesto text without the
+codes). This also qualifies our design claim of Section 2.3: the
+supervised models never see CMP codes or scale scores, but the winning
+representation internalizes the CMP coding scheme through its
+fine-tuning. What the benchmark establishes is the value of that
+imported supervision net of generic fine-tuning effects — not that raw
+manifesto text alone would deliver it.
 
 **Lightweight contextualization (ALC vs own base vectors).** Across
 60,822 matched pairs each (dummy pairs excluded as above), ALC-fastText
@@ -779,13 +807,20 @@ reliability, which bounds attainable R² against the observed score, is
 approximation, not a per-target bound.] our party-grouped 0.66 for
 left–right therefore represents roughly two-thirds of what is
 attainable (standard CV's 0.73 reads as ~75%, but 0.06–0.09 of that is
-the party-identity component the grouped protocol removes). Nested-CV
-hyperparameter tuning recovers none of the remaining gap
-(@sec-tuning), so the gap is substantive rather than a tuning
-artifact: experts integrate behavior, reputation, and coalition
-signals that manifestos do not carry. Characterizing that residual —
-not squeezing hyperparameters — is the productive direction for
-successor work.
+the party-identity component the grouped protocol removes). What the
+remaining gap *is* we can narrow but not yet name. Two explanations are
+ruled out: nested-CV hyperparameter tuning recovers none of it
+(@sec-tuning), and party memorization has been removed by
+construction. Two remain open. The gap may be extra-textual — experts
+integrate behavior, reputation, and coalition signals that manifestos
+do not carry — or it may be representational: the information is in
+the text, but a frozen encoder averaged into one document vector and
+read by a linear model fails to extract it. The benchmark cannot
+separate these, because every pipeline in it shares the second
+limitation. A reader that is not bound by fixed-vector representation
+— an instruction-tuned language model scoring the full text — is the
+natural discriminating test, and we leave the interpretation of the
+residual to that comparison.
 
 # From benchmark to measurement
 
@@ -834,8 +869,7 @@ benchmark's coarse CV-selected defaults already were, and the single
 GBRT target gains nothing from its grid. The practical conclusion is
 twofold: the Stage-2 comparison was not distorted by under-tuned
 candidates, and the distance to the expert-reliability ceiling
-(Section 4.5) cannot be attributed to hyperparameter headroom — what
-remains is substantive.
+(Section 4.5) cannot be attributed to hyperparameter headroom.
 
 ## Validation: transfer across countries, time, and sources
 
@@ -1098,8 +1132,17 @@ carries Manifesto Project annotations (the membership proxy: 801
 member, 123 non-member documents), non-member documents score as well
 or better on four of five flagship axes (left–right OOF RMSE 1.08 vs
 1.17; economic 1.12 vs 1.15; GAL/TAN 1.44 vs 1.53; immigration 1.16 vs
-1.42; EU position 1.03 vs 1.00) — the opposite of a memorization
-signature.
+1.42; EU position 1.03 vs 1.00). A memorization account predicts the
+reverse ordering, so the split shows no sign of it — but it is not a
+clean test. Non-member documents are not a random subset: all 123 date
+from 1996–2009 (median 2002, versus 2012 for members), concentrate in
+Western and Northern Europe (Sweden, Finland, France, Belgium, and the
+Netherlands supply 64), and carry slightly lower label dispersion
+(left–right SD 2.11 vs 2.27), so their better scores may partly reflect
+composition. The immigration comparison rests on only 31 non-member
+documents. A cleaner test would compare members and non-members within
+country-period strata; with 123 non-members spread over 14 countries,
+the strata are too thin for this corpus.
 
 **Label variant.** The match~avg~ labels (averaging CHES waves within
 an election cycle instead of taking the temporally closest wave) are
