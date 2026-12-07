@@ -4,8 +4,8 @@ Party-grouped cross-validation + label-reshuffle audit (review response,
 
 Addresses the central identification critique of the external review: the
 Stage-2 protocol (plain RepeatedKFold over manifestos) lets other election
-years of the SAME party sit in the training folds (175 of 346 parties have
->= 2 manifestos, covering 714/924 training documents), which is exactly the
+years of the SAME party sit in the training folds (205 of 324 parties have
+>= 2 manifestos, covering 805/924 training documents), which is exactly the
 Jankowski-Huber failure mode. This script re-runs the paper's headline
 quantities under party-grouped folds, where no party ever appears in both
 train and test.
@@ -27,6 +27,15 @@ Modules (--modules):
               B's mean label), evaluated under BOTH plain RepeatedKFold and
               grouped folds. Expected: plain CV retains positive skill
               (party-identity leak), grouped CV collapses to ~0.
+  oof       : per-document party-grouped out-of-fold predictions on the
+              pooled unit, for each target's SELECTED engine (selection.csv;
+              Stage-2 default hyperparameters, as in the other modules).
+              Every repeat partitions all parties once, so each document
+              gets exactly 5 predictions; their mean is the OOF prediction.
+              This is the baseline for the LLM reference arm. --oof-feature
+              points it at another feature tree (e.g. the masked-text
+              ManifestoBERTa embeddings for the comparative contamination
+              probe); --oof-targets restricts the targets.
 
 Grouping key: CHES party id (id_ches from match_close), which tracks parties
 across CMP code changes; falls back to the CMP code prefix of manifesto_id
@@ -36,6 +45,7 @@ Outputs (per-row append + resume, like stage3_tune):
   rm/stage3/grouped_cv_results.csv   one row per evaluated cell
   rm/stage3/grouped_cv_pairs.csv     paired contrasts with NB tests
   rm/stage3/grouped_reshuffle.csv    reshuffle audit rows
+  rm/stage3/grouped_oof_{feature}.csv  per-document grouped OOF (long)
 """
 
 from __future__ import annotations
@@ -481,6 +491,61 @@ def run_reshuffle(targets: List[str], dataset: str,
                         len(skills))
 
 
+def _fit_predict(model_name: str, X: np.ndarray, y: np.ndarray,
+                 tr: np.ndarray, te: np.ndarray) -> np.ndarray:
+    m = build_model(model_name)
+    m.fit(X[tr], y[tr])
+    return m.predict(X[te])
+
+
+def run_oof(targets: List[str], selection: pd.DataFrame, dataset: str,
+            party_map: Dict[str, str], out_path: Path, feature: str,
+            n_jobs: int) -> None:
+    from joblib import Parallel, delayed
+
+    done: set = set()
+    if out_path.exists():
+        done = set(pd.read_csv(out_path, usecols=["target_ches"])
+                   .target_ches.unique())
+    for target in targets:
+        if target in done:
+            continue
+        sel = selection[selection.target_ches == target]
+        model_s = str(sel.model.iloc[0]) if len(sel) else "ridge"
+        pool_s = str(sel.pooling.iloc[0]) if len(sel) else "mean"
+        df = assemble_pooled(feature, dataset, "fixed", pool_s, target)
+        if df is None:
+            logger.warning("[%s] no %s/%s features — skipped", target,
+                           feature, pool_s)
+            continue
+        df = df.sort_values("doc_id").reset_index(drop=True)
+        X, y, ids = xy(df)
+        groups = np.array([party_map.get(i, f"cmp_{i.split('_')[0]}")
+                           for i in ids])
+        if len(y) < MIN_TRAIN or len(np.unique(groups)) < MIN_PARTIES \
+                or len(np.unique(y)) < 2:
+            continue
+        folds = grouped_folds(groups)
+        preds = Parallel(n_jobs=n_jobs)(
+            delayed(_fit_predict)(model_s, X, y, tr, te) for tr, te in folds)
+        P = np.full((CV_REPEATS, len(y)), np.nan)
+        for k, ((_, te), p) in enumerate(zip(folds, preds)):
+            P[k // CV_SPLITS, te] = p
+        if np.isnan(P).any():
+            raise RuntimeError(f"[{target}] a document missed a repeat")
+        oof = P.mean(axis=0)
+        rmse = float(np.sqrt(np.mean((oof - y) ** 2)))
+        pd.DataFrame({
+            "manifesto_id": ids, "party_group": groups,
+            "target_ches": target, "feature": feature, "model": model_s,
+            "pooling": pool_s, "y": y, "oof_pred": oof,
+            "oof_sd": P.std(axis=0, ddof=1),
+        }).to_csv(out_path, mode="a", index=False,
+                  header=not out_path.exists())
+        logger.info("[%s] grouped OOF %s x %s: n=%d, RMSE %.4f", target,
+                    model_s, pool_s, len(y), rmse)
+
+
 # ---------------------------------------------------------------------------
 
 def main() -> None:
@@ -500,6 +565,10 @@ def main() -> None:
                         default=str(FEATURE_ROOT),
                         help="Root of the embedding feature trees "
                              "(override for smoke tests).")
+    parser.add_argument("--oof-feature", default="manifestoberta",
+                        help="Feature tree for the oof module.")
+    parser.add_argument("--oof-targets", default="all",
+                        help="Comma list of targets for the oof module.")
     parser.add_argument("--n-jobs", type=int, default=-1)
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args()
@@ -536,6 +605,12 @@ def main() -> None:
     if "reshuffle" in modules:
         run_reshuffle(targets, args.dataset, party_map, reshuffle,
                       args.n_perms, args.n_jobs)
+    if "oof" in modules:
+        oof_targets = (targets if args.oof_targets == "all"
+                       else [t.strip() for t in args.oof_targets.split(",")])
+        run_oof(oof_targets, selection, args.dataset, party_map,
+                out_dir / f"grouped_oof_{args.oof_feature}.csv",
+                args.oof_feature, args.n_jobs)
     logger.info("Done.")
 
 

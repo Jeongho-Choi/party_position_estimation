@@ -15,6 +15,10 @@
 #
 # Overrides ('+' translates to ',' below, qsub -v comma bug):
 #   qsub -v MODULES=pooled+percell+reshuffle,TARGETS=all argon_job/run_grouped_cv.job
+# Grouped OOF predictions (LLM-arm baseline), all 73 targets:
+#   qsub -v MODULES=oof argon_job/run_grouped_cv.job
+# Same on masked-text embeddings (comparative contamination probe):
+#   qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked,OOF_TARGETS=lrgen+lrecon argon_job/run_grouped_cv.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
@@ -40,10 +44,14 @@ TARGETS=${TARGETS//+/,}
 DATASET=${DATASET:-match_close}
 N_PERMS=${N_PERMS:-10}
 N_JOBS=${N_JOBS:--1}
+OOF_FEATURE=${OOF_FEATURE:-manifestoberta}
+OOF_TARGETS=${OOF_TARGETS:-all}
+OOF_TARGETS=${OOF_TARGETS//+/,}
 
 echo "=== grouped_cv job configuration ==="
 echo "MODULES=${MODULES} TARGETS=${TARGETS} DATASET=${DATASET}"
 echo "N_PERMS=${N_PERMS} N_JOBS=${N_JOBS}"
+echo "OOF_FEATURE=${OOF_FEATURE} OOF_TARGETS=${OOF_TARGETS}"
 echo "===================================="
 
 python code/stage3_grouped_cv.py \
@@ -51,4 +59,6 @@ python code/stage3_grouped_cv.py \
   --targets "${TARGETS}" \
   --dataset "${DATASET}" \
   --n-perms "${N_PERMS}" \
+  --oof-feature "${OOF_FEATURE}" \
+  --oof-targets "${OOF_TARGETS}" \
   --n-jobs "${N_JOBS}"
