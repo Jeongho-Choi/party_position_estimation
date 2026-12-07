@@ -510,9 +510,10 @@ cross-target metric is skill = 1 − RMSE/RMSE~dummy~, the proportional
 error reduction over the mean predictor.
 
 Document-level folds carry a known risk the field has mostly ignored
-since @jankowski2023when: 346 distinct parties stand behind the 924
-training documents, and the 175 parties contributing two or more
-manifestos cover 77% of the corpus, so a model can lower test error by
+since @jankowski2023when: 324 distinct parties (by CHES party
+identifier) stand behind the 924 training documents, and the 205
+parties contributing two or more manifestos cover 805 of them (87%),
+so a model can lower test error by
 recognizing a party's recurring vocabulary rather than by reading
 positions. We address this at three levels. First, the full grid runs
 under the standard protocol above — re-running 1.82 million candidates
