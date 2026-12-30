@@ -17,10 +17,19 @@ Methods (all fitted inside each training fold only):
   mb                ManifestoBERTa (ridge, from cmp_combo_results.csv; OOF
                     predictions from grouped_oof_manifestoberta.csv)
   mb_cmp            ManifestoBERTa + CMP shares as features (cmp_combo rows)
+  cmp_shares+parfam CMP shares + rile + family one-hot in ONE ridge (no
+                    stacking, no leakage)
   mb_oof+parfam     STACKED: MB grouped-OOF prediction + family one-hot,
                     ridge. Approximation of "MB + family" because the MB
-                    embeddings live on Argon; the MB OOF value of every row
-                    came from a model that never saw that row's party.
+                    embeddings live on Argon. Caveat (code review 2026-12-30):
+                    a training row's OOF value came from models whose training
+                    data included the outer test fold, so the level-1 fit is
+                    not strictly nested. Checked with CMP shares as the
+                    level-0 model: nested vs this construction differ by
+                    0.004-0.006 RMSE on the flagship axes, and the nested
+                    version is the better one, so no optimistic bias was
+                    found. A fully nested MB version needs the embeddings
+                    (Argon).
 
 Outputs (Data/Processed/rm/stage3/):
   baselines_results.csv       one row per target x method (fold metrics)
@@ -87,11 +96,11 @@ def ridge() -> Pipeline:
                      ("model", RidgeCV(alphas=gcv.BASE_ALPHAS))])
 
 
-def stacked() -> Pipeline:
-    # column 0 = MB OOF prediction (numeric), column 1 = parfam (category)
+def stacked(n_num: int = 1) -> Pipeline:
+    # first n_num columns numeric, last column = parfam (category)
     pre = ColumnTransformer([
-        ("num", StandardScaler(), [0]),
-        ("fam", OneHotEncoder(handle_unknown="ignore"), [1]),
+        ("num", StandardScaler(), list(range(n_num))),
+        ("fam", OneHotEncoder(handle_unknown="ignore"), [n_num]),
     ])
     return Pipeline([("pre", pre), ("model", RidgeCV(alphas=gcv.BASE_ALPHAS))])
 
@@ -162,6 +171,9 @@ def main() -> None:
                                d[["fam_country", "parfam"]].to_numpy(object)),
             "rile": (ridge(), d[["rile"]].to_numpy(float)),
             "cmp_shares": (ridge(), d[cats + ["rile"]].to_numpy(float)),
+            "cmp_shares+parfam": (stacked(len(cats) + 1),
+                                  np.column_stack([d[cats + ["rile"]].to_numpy(object),
+                                                   d["parfam"].to_numpy(object)])),
             "mb_oof+parfam": (stacked(),
                               np.column_stack([d["oof_pred"].to_numpy(float),
                                                d["parfam"].to_numpy(object)])),
@@ -209,7 +221,7 @@ def main() -> None:
 
         d["oof_mb"] = d["oof_pred"]
         cols = ["mean", "parfam", "parfam_country", "rile", "cmp_shares",
-                "mb_oof+parfam", "mb"]
+                "cmp_shares+parfam", "mb_oof+parfam", "mb"]
         for name in cols:
             c = f"oof_{name}"
             corr_rows.append({

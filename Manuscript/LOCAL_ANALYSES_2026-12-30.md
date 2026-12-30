@@ -119,3 +119,31 @@ unreliable, ignore).
 - Intuitive anchor: MB + parfam misses the expert consensus by about as much
   as a single expert typically deviates from it (lrgen 1.05 vs 1.16; galtan
   1.40 vs 1.50; immigration 1.42 vs 1.49).
+
+## 7. Code review follow-up (same day)
+
+- **Stacking check for "MB + parfam".** The stacked baseline trains on grouped
+  OOF values that are not strictly nested. Rebuilt the same construction with
+  CMP shares as the level-0 model (features available locally): nested vs
+  non-nested RMSE differ by 0.004–0.006 on the flagship axes, and the nested
+  version is slightly better. No optimistic bias was found. A fully nested
+  MB version needs the embeddings (Argon).
+- **New baseline: CMP shares + parfam** (one ridge, no stacking):
+
+  | R² | lrgen | lrecon | galtan | eu_position | immigrate |
+  |---|---|---|---|---|---|
+  | CMP shares + parfam (one ridge) | 0.752 | 0.662 | 0.647 | 0.551 | 0.633 |
+  | MB + parfam (stacked) | 0.773 | 0.706 | 0.685 | 0.625 | 0.640 |
+
+  MB + parfam beats it on 70/73 targets. But with the SAME stacked
+  construction (CMP-share ridge score + parfam, nested), CMP reaches RMSE
+  1.054 / 1.205 / 1.412 / 1.106 / 1.407 against MB's 1.051 / 1.151 / 1.398 /
+  1.021 / 1.417: a tie on lrgen, galtan and immigration, a clear MB gain on
+  lrecon and EU. Implication: on the big ideological axes, hand-coded CMP
+  shares + party family ≈ ManifestoBERTa + party family; the text model's
+  advantage is on specific issue dimensions and on manifestos without hand
+  coding.
+- Other fixes, no number changed: temporal summary keeps all test documents
+  for the original-design metrics; external correlations never count a
+  labeled document without a grouped OOF value as held out (0 such rows
+  today); reliability script no longer aborts on an unmappable column.

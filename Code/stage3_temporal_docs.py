@@ -86,14 +86,19 @@ def summarize(d: pd.DataFrame) -> dict:
     row = {"target_ches": d.target_ches.iloc[0], "n_test": len(d),
            "n_seen": int(d.seen_party.sum()), "n_unseen": int((~d.seen_party).sum()),
            "rmse_all": rmse(d.y, d.pred_temporal), "r2_all": pooled_r2(d.y.values, d.pred_temporal.values),
-           "rmse_party_out": rmse(d.y, d.pred_party_out),
-           "r2_party_out": pooled_r2(d.y.values, d.pred_party_out.values)}
+           "n_party_out": int(d.pred_party_out.notna().sum())}
+    po = d[d.pred_party_out.notna()]  # a party group can be skipped (too few training docs left)
+    if len(po) >= 5:
+        row["rmse_party_out"] = rmse(po.y, po.pred_party_out)
+        row["r2_party_out"] = pooled_r2(po.y.values, po.pred_party_out.values)
     for name, m in [("seen", d.seen_party), ("unseen", ~d.seen_party)]:
         s = d[m]
         if len(s) >= 5:
             row[f"rmse_{name}"] = rmse(s.y, s.pred_temporal)
             row[f"r2_{name}"] = pooled_r2(s.y.values, s.pred_temporal.values)
-            row[f"rmse_{name}_party_out"] = rmse(s.y, s.pred_party_out)
+            sp = s[s.pred_party_out.notna()]
+            if len(sp) >= 5:
+                row[f"rmse_{name}_party_out"] = rmse(sp.y, sp.pred_party_out)
     return row
 
 
@@ -180,7 +185,6 @@ def main() -> None:
 
     if docs_csv.exists():
         all_docs = pd.read_csv(docs_csv)
-        all_docs = all_docs[all_docs.pred_party_out.notna()]
         pd.DataFrame([summarize(g) for _, g in all_docs.groupby("target_ches")]) \
           .to_csv(summary_csv, index=False)
         logger.info("wrote %s and %s", docs_csv, summary_csv)

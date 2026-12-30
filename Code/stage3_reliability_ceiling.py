@@ -61,14 +61,18 @@ def to_numeric_scale(col: pd.Series, party: pd.Series, ref: pd.Series | None) ->
         return num.fillna(text.map(EU7))
     if len(labels) > 3 or ref is None:
         raise ValueError(f"cannot map labels {labels}")
+    ref = ref.copy()
+    ref.index = ref.index.astype(float)   # int vs float party ids across files
     best, best_err = None, np.inf
     for vals in permutations([0, 5, 10], len(labels)):
         cand = num.fillna(text.map(dict(zip(labels, vals))))
-        m = cand.groupby(party).mean()
+        m = cand.groupby(party.astype(float)).mean()
         common = m.index.intersection(ref.dropna().index)
         err = float(((m[common] - ref[common]) ** 2).mean())
         if err < best_err:
             best, best_err = cand, err
+    if best is None:
+        raise ValueError(f"no party ids shared with the means file for labels {labels}")
     return best
 
 
@@ -81,7 +85,11 @@ def main() -> None:
         m = m.drop_duplicates("party_id").set_index("party_id")
         for t in sorted(targets & set(e.columns)):
             ref = pd.to_numeric(m[t], errors="coerce") if t in m.columns else None
-            x = to_numeric_scale(e[t], e.party_id, ref)
+            try:
+                x = to_numeric_scale(e[t], e.party_id, ref)
+            except ValueError as err:
+                print(f"skip {wave} {t}: {err}")
+                continue
             x = x.where((x >= 0) & (x <= 10))
             g = pd.DataFrame({"p": e.party_id, "x": x}).dropna().groupby("p").x
             stats = pd.DataFrame({"n": g.size(), "mean": g.mean(), "var": g.var(ddof=1)})

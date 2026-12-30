@@ -1448,3 +1448,9 @@ STAGE-3 DESIGN (to implement):
   split and a time-and-party-held-out variant (5 test-party groups). Tested
   locally end to end on stand-in features in an isolated PPE_ROOT (75% of
   lrgen test docs from seen parties, as the review found); real run on Argon.
+- (part 34, code review) baselines: + `cmp_shares+parfam` (one ridge); stacking
+  caveat documented (nested check with CMP level-0: no optimistic bias).
+  Fixes with no number changed: temporal summary uses all test docs for the
+  original-design metrics; external_grouped classes labeled docs without
+  grouped OOF as `labeled_no_oof`; reliability_ceiling skips unmappable
+  columns and aligns int/float party ids.

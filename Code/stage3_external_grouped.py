@@ -79,8 +79,8 @@ def main() -> None:
     seen_ches = lab.dropna(subset=["id_ches"]).groupby("target_ches").id_ches.apply(set).to_dict()
 
     def kind(r):
-        if r.is_labeled and pd.notna(r.grouped_oof):
-            return "grouped_oof"
+        if r.is_labeled:  # full-fit prediction saw this doc: held out only via grouped OOF
+            return "grouped_oof" if pd.notna(r.grouped_oof) else "labeled_no_oof"
         seen = (r.party in seen_cmp.get(r.target_ches, set())
                 or (pd.notna(r.id_ches) and r.id_ches in seen_ches.get(r.target_ches, set())))
         return "seen_party" if seen else "unseen_party"
@@ -92,7 +92,7 @@ def main() -> None:
     rng = np.random.default_rng(SEED)
     rows = []
     for (bench, target, group), s in d.groupby(["benchmark_name", "target_ches", "group"]):
-        ho = s[s.kind != "seen_party"]
+        ho = s[s.kind.isin(["grouped_oof", "unseen_party"])]
         row = {"benchmark": bench, "target": target, "group": group,
                "n_all": len(s), "n_grouped_oof": int((s.kind == "grouped_oof").sum()),
                "n_unseen_party": int((s.kind == "unseen_party").sum()),
