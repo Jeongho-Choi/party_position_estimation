@@ -128,7 +128,7 @@ bottom)
     used, cite Lindberg et al. 2022, https://doi.org/10.23696/vpartydsv2]
     Global expert-coded party dataset via V-Dem Bayesian IRT (Pemstein et
     al. 2020). — Designated external benchmark for non-CHES-country
-    validation (stage3_validate external module).
+    validation (33_validate external module).
 
 15. Norris, P. (2020). Measuring populism worldwide. *Party Politics,
     26*(6), 697-717. https://doi.org/10.1177/1354068820927686

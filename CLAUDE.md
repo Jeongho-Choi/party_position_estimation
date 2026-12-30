@@ -19,7 +19,7 @@ Core objective:
 ## 2) Current Ground Truth (What Is Active Now)
 
 ### Stage-2 modeling script (the comparison)
-- Active script: `Code/predict_models.py`
+- Active script: `Code/20_predict_models.py`
 - Purpose: comparison/evaluation only (no final prediction export)
 
 ### Stage-2 default settings
@@ -42,21 +42,21 @@ Core objective:
 ## 3) End-to-End Workflow
 
 1. Stage 0 — data prep (R)
-   - `Code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
-   - `Code/mk_root_data.R`
-   - `Code/mk_quasi_sentences.R`
+   - `Code/00_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
+   - `Code/01_root_data.R`
+   - `Code/02_quasi_sentences.R`
 2. Stage 1 — feature generation (Python; each script writes to `Data/Processed/rm/`)
-   - `Code/bow_representation.py`
-   - `Code/train_fasttext.py`
-   - `Code/train_fasttext_wiki.py`
-   - `Code/train_glove_wiki.py`
-   - `Code/train_aligned_fasttext.py`
-   - `Code/train_alc_fasttext_wiki.py`
-   - `Code/train_alc_glove_wiki.py`
-   - `Code/train_xlm_roberta.py`
-   - `Code/train_manifestoberta.py`
+   - `Code/10_bow.py`
+   - `Code/11_fasttext_cc.py`
+   - `Code/12_fasttext_wiki.py`
+   - `Code/13_glove_wiki.py`
+   - `Code/14_aligned_fasttext.py`
+   - `Code/15_alc_fasttext_wiki.py`
+   - `Code/16_alc_glove_wiki.py`
+   - `Code/17_xlm_roberta.py`
+   - `Code/19_manifestoberta.py`
 3. Stage-2 model comparison
-   - `Code/predict_models.py`
+   - `Code/20_predict_models.py`
 4. Stage 3 (separate)
    - Tune and export final predictions only for selected top combinations
    - Appendix candidate: end-to-end transformer fine-tuning
@@ -104,7 +104,7 @@ CANDIDATE only, not part of the main pipeline (decision 2026-07-11): the main
 design is always representation -> task-2 model.
 
 ### BoW (count / relfreq / tfidf)
-- Script: `Code/bow_representation.py`
+- Script: `Code/10_bow.py`
 - Input: tokenized manifesto text
 - Methods (a cumulative ladder):
   - `count`: raw frequencies
@@ -124,7 +124,7 @@ design is always representation -> task-2 model.
   - Sensitive to lexical mismatch
 
 ### FastText (pre-trained)
-- Script: `Code/train_fasttext.py`
+- Script: `Code/11_fasttext_cc.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -134,7 +134,7 @@ design is always representation -> task-2 model.
   - Less interpretable than BoW
 
 ### Wiki FastText
-- Script: `Code/train_fasttext_wiki.py`
+- Script: `Code/12_fasttext_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -143,7 +143,7 @@ design is always representation -> task-2 model.
   - Domain mismatch can still exist
 
 ### Wiki GloVe
-- Script: `Code/train_glove_wiki.py`
+- Script: `Code/13_glove_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -152,7 +152,7 @@ design is always representation -> task-2 model.
   - More OOV sensitivity than FastText
 
 ### Aligned fastText (RCSLS)
-- Script: `Code/train_aligned_fasttext.py`
+- Script: `Code/14_aligned_fasttext.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300; 44 languages (32 usable here; is/mt/ga/lb/gl/hy/ka/sr not covered)
 - Why keep:
@@ -168,8 +168,8 @@ design is always representation -> task-2 model.
 
 ### ALC FastText / ALC GloVe
 - Scripts:
-  - `Code/train_alc_fasttext_wiki.py`
-  - `Code/train_alc_glove_wiki.py`
+  - `Code/15_alc_fasttext_wiki.py`
+  - `Code/16_alc_glove_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -180,7 +180,7 @@ design is always representation -> task-2 model.
   - Language availability constraints
 
 ### XLM-RoBERTa
-- Script: `Code/train_xlm_roberta.py`
+- Script: `Code/17_xlm_roberta.py`
 - Model: `FacebookAI/xlm-roberta-large` (switched from base 2026-07-11:
   ManifestoBERTa was fine-tuned FROM this checkpoint, so freezing the same
   model isolates the pure CMP fine-tuning effect)
@@ -195,7 +195,7 @@ design is always representation -> task-2 model.
   - Lower interpretability
 
 ### ManifestoBERTa
-- Script: `Code/train_manifestoberta.py`
+- Script: `Code/19_manifestoberta.py`
 - Chunking: `fixed`, `quasi`
 - Active pooling: `mean`, `cls`
 - Dim: 1024
@@ -281,7 +281,7 @@ to intercept-only models in the first Stage-1 run.
   encoders, so the country/language comparison isolates effect heterogeneity).
 - The min-15 screen naturally keeps country candidates only where estimable.
 
-### Feature path schemas used by `predict_models.py`
+### Feature path schemas used by `20_predict_models.py`
 - Standard embeddings:
   - `{dataset}/{lang}/{method}/...`
   - `fasttext`, `wiki_fasttext`, `wiki_glove`, `alc_fasttext`, `alc_glove`
@@ -332,12 +332,12 @@ pip install -r requirements.txt
 
 ### Local run example
 ```bash
-Rscript Code/mk_ches_stack.R
-Rscript Code/mk_root_data.R
-Rscript Code/mk_quasi_sentences.R
-python Code/bow_representation.py
-python Code/train_fasttext.py
-python Code/predict_models.py
+Rscript Code/00_ches_stack.R
+Rscript Code/01_root_data.R
+Rscript Code/02_quasi_sentences.R
+python Code/10_bow.py
+python Code/11_fasttext_cc.py
+python Code/20_predict_models.py
 ```
 
 ### Argon (SGE) jobs
@@ -348,17 +348,17 @@ python Code/predict_models.py
 - Jobs cd to `${PPE_ROOT:-$HOME/party_position_estimation}`; override with
   `qsub -v PPE_ROOT=/path ...` if the cluster clone lives elsewhere.
 - CPU:
-  - `qsub Code/argon_job/run_bow.job`
-  - `qsub Code/argon_job/run_fasttext.job`
-  - `qsub Code/argon_job/run_fasttext_wiki.job`
-  - `qsub Code/argon_job/run_glove_wiki.job`
-  - `qsub Code/argon_job/run_aligned_fasttext.job`
-  - `qsub Code/argon_job/run_alc_fasttext_wiki.job`
-  - `qsub Code/argon_job/run_alc_glove_wiki.job`
-  - `qsub Code/argon_job/run_predict_models.job`
+  - `qsub Code/argon_job/10_bow.job`
+  - `qsub Code/argon_job/11_fasttext_cc.job`
+  - `qsub Code/argon_job/12_fasttext_wiki.job`
+  - `qsub Code/argon_job/13_glove_wiki.job`
+  - `qsub Code/argon_job/14_aligned_fasttext.job`
+  - `qsub Code/argon_job/15_alc_fasttext_wiki.job`
+  - `qsub Code/argon_job/16_alc_glove_wiki.job`
+  - `qsub Code/argon_job/20_predict_models.job`
 - GPU:
-  - `qsub Code/argon_job/run_xlm_roberta.job`
-  - `qsub Code/argon_job/run_manifestoberta.job`
+  - `qsub Code/argon_job/17_xlm_roberta.job`
+  - `qsub Code/argon_job/19_manifestoberta.job`
 
 
 ## 9) Environment and Dependencies
@@ -394,12 +394,12 @@ python Code/predict_models.py
 ### Resolved edge case (2026-07-06)
 - Norwegian (`no`) previously had zero labeled train rows: the old CHES source
   (`Combined_CHES_EU.rds`) carried Norway only with electionyear 2021 while CMP
-  Norwegian texts stop at 2017. The new CHES stack (`mk_ches_stack.R`) derives
+  Norwegian texts stop at 2017. The new CHES stack (`00_ches_stack.R`) derives
   supplement electionyears from the CMP election calendar, yielding 23 labeled
   Norwegian manifestos (2009/2013/2017).
 
 ### Missing-link recovery workflow
-- `mk_root_data.R` exports `Data/Processed/cmp_unmatched_ches_parties.csv`
+- `01_root_data.R` exports `Data/Processed/cmp_unmatched_ches_parties.csv`
   (CHES parties with no CMP link, or whose link never matches a manifesto year).
 - Hand-verified recoveries go into `Data/Raw/cmp_unmatched_fix_direct.xlsx`
   (columns: `ches_party_id`, `connected_cmp_id`); applied automatically when present.
@@ -417,10 +417,9 @@ python Code/predict_models.py
 
 ```text
 Solo_party_position_estimation/      (Argon copy: ~/party_position_estimation, same layout)
-├── Code/              # all R/Python scripts; Code/paths.py defines every data folder
+├── Code/              # scripts numbered in run order (NN_name); paths.py defines every data folder
 │   ├── argon_job/     # SGE job files (run from project root: qsub Code/argon_job/...)
-│   ├── llm_prompts/
-│   └── Archive/       # retired scripts
+│   └── llm_prompts/
 ├── Data/              # gitignored
 │   ├── Raw/           # original inputs, never modified (see below)
 │   ├── Processed/     # files the pipeline builds
@@ -440,20 +439,20 @@ and delete the old folder on Argon so jobs don't run stale copies.
 
 ### Data/ contents (layout as of 2026-12-30)
 
-`Data/Raw/` (original inputs; `external/` = benchmark downloads for `build_benchmark_links.py`):
+`Data/Raw/` (original inputs; `external/` = benchmark downloads for `43_benchmark_links.py`):
 - `MPDataset_MPDS2025a.csv` — CMP manifesto dataset
-- `ches/` — raw CHES files (1999-2024 trend + wave CSVs), input to `mk_ches_stack.R`
+- `ches/` — raw CHES files (1999-2024 trend + wave CSVs), input to `00_ches_stack.R`
 - `manifesto_apikey.txt` — Manifesto API key (never commit)
 - `master_party_link.rds` — PartyFacts crosswalk (built in `Research_Project/Common_data` by `party_link.R`; copy here to refresh)
 
 `Data/Processed/` (regenerable pipeline outputs; also `benchmark_links.csv`):
-- `ches_stack.rds` + `ches_combine.csv` — CHES source, from `mk_ches_stack.R`
-- `match_close.csv`, `match_avg.csv`, `root_datasets.rds` — root data, from `mk_root_data.R`
-- `quasi_sentences.csv`, `quasi_sentences_summary.csv` — from `mk_quasi_sentences.R`
+- `ches_stack.rds` + `ches_combine.csv` — CHES source, from `00_ches_stack.R`
+- `match_close.csv`, `match_avg.csv`, `root_datasets.rds` — root data, from `01_root_data.R`
+- `quasi_sentences.csv`, `quasi_sentences_summary.csv` — from `02_quasi_sentences.R`
 
 Link-review workflow (`cmp_unmatched_fix_direct.csv` is in `Data/Raw/` because it is hand-edited; the other two are in `Data/Processed/`):
-- `cmp_unmatched_ches_parties.csv` — unmatched CHES parties (auto-exported by `mk_root_data.R`; read-only)
-- `cmp_match_suggestions.csv` — ranked CMP-code candidates (from `suggest_cmp_matches.py`; read-only)
+- `cmp_unmatched_ches_parties.csv` — unmatched CHES parties (auto-exported by `01_root_data.R`; read-only)
+- `cmp_match_suggestions.csv` — ranked CMP-code candidates (from `03_suggest_cmp_matches.py`; read-only)
 - `cmp_unmatched_fix_direct.csv` — THE hand-edited file: approved links, optional `year_from`/`year_to` for code changes
 
 (2026-07-11 cleanup: legacy `old/` folders, the retired `Combined_CHES_EU.rds`,
@@ -495,7 +494,7 @@ Important implementation updates for agent coordination.
 - Added MedianAE and coverage summary outputs in legacy RF phase.
 
 ### 2026-02-09 12:30:04 CET (Codex)
-- Standardized Stage-1 to single script: `code/predict_models.py`.
+- Standardized Stage-1 to single script: `code/20_predict_models.py`.
 - Deleted RF-only script to avoid workflow drift.
 
 ### 2026-02-09 13:11:13 CET (Codex)
@@ -513,7 +512,7 @@ Important implementation updates for agent coordination.
 - Added `xgboost` to `requirements.txt`.
 
 ### 2026-02-09 13:28:03 CET (Codex)
-- Added Argon Stage-1 job script: `argon_job/run_predict_models.job`.
+- Added Argon Stage-1 job script: `argon_job/20_predict_models.job`.
 
 ### 2026-02-09 13:36:01 CET (Codex)
 - Improved Stage-1 runtime logging granularity for Argon monitoring.
@@ -569,22 +568,22 @@ Important implementation updates for agent coordination.
 - Findings summary:
   - **No critical bugs or dangerous patterns found.**
   - Minor issues identified:
-    - Unused imports (`Counter`) in `train_alc_glove_wiki.py`, `train_xlm_roberta.py`, `train_manifestoberta.py`
+    - Unused imports (`Counter`) in `16_alc_glove_wiki.py`, `17_xlm_roberta.py`, `19_manifestoberta.py`
     - Bare `except:` clauses in BERT TF-IDF code (lines 429, 454) — should be `except Exception:`
-    - Unused variable `n_docs` in `bow_representation.py` (line 174)
+    - Unused variable `n_docs` in `10_bow.py` (line 174)
   - All scripts follow consistent patterns for:
     - Memory management (`gc.collect()`, `torch.cuda.empty_cache()`)
     - Data leakage prevention (TF-IDF fit on train only)
     - Error handling (empty vocabulary, download failures)
     - Output file structure and `train_test_summary.csv` generation
-  - Sparse matrix compatibility: `SVR(kernel="rbf")` and `GradientBoostingRegressor` require dense input; already handled with `supports_sparse=False` flag in `predict_models.py`.
+  - Sparse matrix compatibility: `SVR(kernel="rbf")` and `GradientBoostingRegressor` require dense input; already handled with `supports_sparse=False` flag in `20_predict_models.py`.
 
 ### 2026-07-06 (Claude)
 - Multi-agent code review of all Python + R scripts; fixes applied based on
   approved findings. **All prior `bow_*` rows in `model_results_all.csv` and
   the lasso/elasticnet columns are invalid; Stage-1 must be re-run** (BoW
   features regenerated first).
-- `predict_models.py`:
+- `20_predict_models.py`:
   - Fixed BoW discovery: count-mode glob matched every `*_tfidf.x.csv` in the
     shared directory (parsed as `language="tfidf"`, doubling `bow_*_count`
     candidates and mixing tfidf features into count results). Discovery now
@@ -603,7 +602,7 @@ Important implementation updates for agent coordination.
   Jan 25) plus `train_test_coverage.csv` from `rm/bow/` (freed ~27 GB); they
   were being discovered as garbage candidates.
 - Train-only vocabulary (leakage fix):
-  - `bow_representation.py`: vocabulary + MIN_TF now computed per target on
+  - `10_bow.py`: vocabulary + MIN_TF now computed per target on
     train documents only (full-corpus fit kept for efficiency; per-target
     column masks use train counts alone).
   - All 5 embedding scripts: TF-IDF columns restricted to the train vocabulary
@@ -615,7 +614,7 @@ Important implementation updates for agent coordination.
   is merged across resume runs instead of overwritten. Existing outputs lack
   markers, so the next run regenerates everything — intended, since features
   must be rebuilt after the vocabulary fix anyway.
-- `mk_root_data.R` (partyfacts/CHES linking hardening):
+- `01_root_data.R` (partyfacts/CHES linking hardening):
   - Refreshed `source_data/master_party_link.rds` to the 2026-07-03 build from
     `Common_data/output/` (old file kept as `master_party_link_2026-01-29_backup.rds`).
     Labeled rows unchanged (889) — the binding constraint is the CHES source
@@ -632,11 +631,11 @@ Important implementation updates for agent coordination.
   - New missing-link workflow: exports `cmp_unmatched_ches_parties.csv`
     (163 no_cmp_link + 272 year_mismatch parties) and auto-applies
     `cmp_unmatched_fix_direct.xlsx` when present (see section 10).
-- Re-ran `mk_root_data.R` end-to-end: outputs validated (5,231 rows, zero
+- Re-ran `01_root_data.R` end-to-end: outputs validated (5,231 rows, zero
   duplicate manifesto_ids, join guards pass).
 
 ### 2026-07-06 (Claude, part 2) — CHES source switched to 1999-2024 stack
-- New script `code/mk_ches_stack.R` replaces `Combined_CHES_EU.rds` (1999-2019)
+- New script `code/00_ches_stack.R` replaces `Combined_CHES_EU.rds` (1999-2019)
   as the CHES source. It stacks the 1999-2024 CHES trend file with wave-file
   rows for Turkey/Norway/Switzerland/Iceland (countries the trend drops),
   keeping ALL target variables — unlike the populism-project supplement in
@@ -647,11 +646,11 @@ Important implementation updates for agent coordination.
   `people_v_elite`→`people_vs_elite`, `anti_elite_salience`→`antielite_salience`,
   `environment_salience`→`enviro_salience`). The old source kept both spellings
   as separate columns, producing duplicate Stage-1 targets.
-- Outputs: `source_data/ches_stack.rds` (read by `mk_root_data.R`) and
+- Outputs: `source_data/ches_stack.rds` (read by `01_root_data.R`) and
   `source_data/ches_combine.csv` (Python target list; positional
   eu_position..eu_russia contract preserved, 73 targets; old CSV backed up as
   `ches_combine_old_backup.csv`). Raw CHES files copied to `source_data/ches/`.
-- Result after re-running `mk_root_data.R`: labeled rows 889 → 956
+- Result after re-running `01_root_data.R`: labeled rows 889 → 956
   (855 with text, was 790). New labeled rows: Norway 23, Switzerland 20,
   Iceland 16, Turkey 11, plus 47 rows from the 2024 wave. Norway edge case
   resolved. Zero duplicate manifesto_ids; join guards pass.
@@ -659,7 +658,7 @@ Important implementation updates for agent coordination.
   candidates in `source_data/cmp_unmatched_ches_parties.csv` for hand review.
 - Feature regeneration + Stage-1 re-run on Argon still required (root data,
   targets, and vocabulary policy all changed).
-- Added `code/suggest_cmp_matches.py`: automated first pass over the unmatched
+- Added `code/03_suggest_cmp_matches.py`: automated first pass over the unmatched
   CHES parties. For each missing (party, election year) it proposes CMP codes
   from the same country/year ranked by name similarity (CHES abbreviation +
   crosswalk name variants), noting text availability and conflicts with
@@ -699,7 +698,7 @@ Representation (axis A, now 23):
   differs in objective). Renamed in paper terms: fastText-CC+Wiki.
 - NEW representation: aligned-fastText (RCSLS, 44 langs, .vec only) — per-
   language control arm for Stage-2 pooling; new script
-  `train_aligned_fasttext.py` + `run_aligned_fasttext.job`.
+  `14_aligned_fasttext.py` + `14_aligned_fasttext.job`.
 - ALC tier confirmed as per-language (Wirsching et al. 2025 paper reviewed:
   "multilanguage" = many languages, NOT one shared space). ALC recon quality
   from that paper: fastText ~0.77, GloVe ~0.67 mean cosine.
@@ -716,12 +715,12 @@ Training units (axis B): country/language now apply to ALL feature families —
 embedding/BERT country candidates are built at predict time by row subsetting
 (new `--group-modes`, `group_mode` output column, `load_country_maps`).
 Root-data fix required for this: `countryname` (CMP side, present for every
-manifesto) added to manifesto_base in `mk_root_data.R`; BoW country mode and
+manifesto) added to manifesto_base in `01_root_data.R`; BoW country mode and
 the predict-time country map now use it instead of the CHES-side `country_std`
 (which is NaN on all unlabeled docs and had been silently excluding most test
 documents from country groups).
 
-Pending: mk_root_data.R re-run with countryname (in progress), then full
+Pending: 01_root_data.R re-run with countryname (in progress), then full
 feature regeneration + Stage-1 on Argon.
 
 ### 2026-07-11 (Claude, part 3) — stage renumbering + pooled moved into the grid
@@ -732,7 +731,7 @@ feature regeneration + Stage-1 on Argon.
 - Training units clarified as a task-2 (Stage-2) concern: language /
   country-language / pooled are three ways to compose the training data.
   `group_mode=country` is explicitly a country-language cell.
-- POOLED IS NOW PART OF THE STAGE-2 GRID (was deferred): `predict_models.py`
+- POOLED IS NOW PART OF THE STAGE-2 GRID (was deferred): `20_predict_models.py`
   gained `group_mode=pooled` — one candidate per target with all languages'
   rows concatenated, only for SHARED_SPACE_FEATURES (aligned_fasttext,
   xlm_roberta, manifestoberta), >=2 languages required. Default
@@ -758,7 +757,7 @@ feature regeneration + Stage-1 on Argon.
   prediction comparison, Stage 3 = finalization/tuning. The missing-link
   recovery workflow (cmp_unmatched_* files) belongs to Stage 0.
 
-### 2026-07-11 (Claude, part 6) — mk_ches_stack review fixes (with author)
+### 2026-07-11 (Claude, part 6) — 00_ches_stack review fixes (with author)
 - WAVE_FILES now lists ALL eight waves, comprehensive-first (author decision):
   no file is excluded on format grounds. String country codes (2002/2006/2017)
   are normalized via the CHES party_id = country*100+nn convention (verified:
@@ -787,7 +786,7 @@ feature regeneration + Stage-1 on Argon.
   from the file: transition files (2017) carry BOTH spellings (position AND
   eu_position, immigra_salience AND immigrate_salience); renaming there would
   have created duplicate columns.
-- Result after mk_root_data.R re-run: labeled rows 958 -> 1,005 (+47), of
+- Result after 01_root_data.R re-run: labeled rows 958 -> 1,005 (+47), of
   which 900 with text (was 857). The 2017-flash rows are temporally closest
   to the many 2017 elections, improving match_close label quality there; the
   multi-wave resolution handles the new overlaps with the 2019 wave.
@@ -828,10 +827,10 @@ feature regeneration + Stage-1 on Argon.
   bypass the rule entirely; 2017's values confirm post-election fieldwork
   (DE/FR/NL/UK/CZ = 2017), removing the early-fieldwork ambiguity concern.
 - The CMP election calendar deliberately reads the same local MPDataset CSV
-  that mk_root_data.R joins against (manifestoR considered and rejected:
+  that 01_root_data.R joins against (manifestoR considered and rejected:
   unpinned API versions could silently skew the calendar vs the join target).
 
-### 2026-07-11 (Claude, part 10) — external static review applied to mk_ches_stack.R
+### 2026-07-11 (Claude, part 10) — external static review applied to 00_ches_stack.R
 All eight review items dispositioned; the review also led to discovery of a
 REAL scale-mixing bug the static analysis could not see:
 1. lubridate: already added to p_load by the author; calendar code now also
@@ -866,7 +865,7 @@ unconvertible bytes before stripping. Output unchanged in shape (1,701 rows);
 ### 2026-07-11 (Claude, part 11) — double-election manifestos kept as documents
 - Author decision (dedup review, option b): the 54 manifestos from
   double-election years (Spain 2019 Apr, Greece 2012 May / 2015 Jan,
-  Turkey 2015 Jun, ...) are no longer dropped. mk_root_data.R keeps ALL
+  Turkey 2015 Jun, ...) are no longer dropped. 01_root_data.R keeps ALL
   same-year manifestos; a new `is_latest_in_year` flag marks the one per
   (party, electionyear) eligible for the CHES label join (labels are
   year-granular and refer to the year's later election). Earlier same-year
@@ -874,16 +873,16 @@ unconvertible bytes before stripping. Output unchanged in shape (1,701 rows);
   corpus 5,231 -> ~5,285 docs, train set unchanged by construction.
 - attach_ches() implements the split join (latest rows join CHES with the
   many-to-one guard; earlier rows bind with NA labels).
-- mk_quasi_sentences.R dedup removed to match (quasi coverage for the new
+- 02_quasi_sentences.R dedup removed to match (quasi coverage for the new
   docs; re-run required).
 
 ### 2026-07-11 (Claude, part 12) — link sources unioned + concordance guard
-- mk_root_data.R review [1]: the crosswalk reconstruction was audited —
+- 01_root_data.R review [1]: the crosswalk reconstruction was audited —
   782 CHES ids, 499 with CMP links, 0 country mismatches across all 389
   verifiable pairs. A country-concordance guard is now EMBEDDED after the
   4a explosion: every (id_ches, id_manifesto) pair from any source
   (crosswalk / cmp_id / fix file) must agree on country or the run stops.
-- mk_root_data.R review [2]: the cmp_id fallback became a UNION (author
+- 01_root_data.R review [2]: the cmp_id fallback became a UNION (author
   decision). CHES's cmp_id is wave-specific and tracks party code changes
   (15 parties); the 19 crosswalk-vs-cmp_id disagreements are complementary
   era codes, not conflicts. Union recovers +24 (party, electionyear)
@@ -924,7 +923,7 @@ unconvertible bytes before stripping. Output unchanged in shape (1,701 rows);
 - Author decision (superseding part 11): same-year earlier manifestos can
   never add TRAINING data (CHES labels are year-granular, referencing the
   later election), so keeping them as unlabeled prediction targets adds no
-  value. mk_root_data.R and mk_quasi_sentences.R restored to the
+  value. 01_root_data.R and 02_quasi_sentences.R restored to the
   latest-per-(party, electionyear) dedup; the is_latest_in_year flag and the
   attach_ches split join were removed. Corpus returns to 5,231 docs.
 - force_refresh: briefly set TRUE, then CANCELLED by the author the same day
@@ -932,7 +931,7 @@ unconvertible bytes before stripping. Output unchanged in shape (1,701 rows);
   authoritative for now. A full API re-download remains an option right
   before the Argon feature regeneration.
 
-### 2026-07-11 (Claude, part 16) — external static review of mk_root_data.R applied
+### 2026-07-11 (Claude, part 16) — external static review of 01_root_data.R applied
 All 12 items dispositioned; the new guards immediately caught a real,
 previously silent data-integrity issue (see HSP-AS below).
 - [1] One-to-one detection replaced by DEGREE COUNTING on distinct
@@ -980,8 +979,8 @@ previously silent data-integrity issue (see HSP-AS below).
   stale header/comments fixed (62.89 → 0.63 share, CHES-source comment now
   row-level).
 - Ops note: chained background runs collided this session (two concurrent
-  mk_root_data.R writers on match_close.csv) — always check `pgrep -fl
-  mk_root_data` before relaunching Stage-0 runs.
+  01_root_data.R writers on match_close.csv) — always check `pgrep -fl
+  01_root_data` before relaunching Stage-0 runs.
 
 ### 2026-07-11 (Claude, part 17) — second external review round (items 2-9)
 Applied (all validated by a clean re-run; every output number unchanged —
@@ -1023,7 +1022,7 @@ are fundamentally unmatchable; all three cases were verified to be sitting
 correctly in the unmatched export (no training-data contamination — the risk
 is only a bad hand-approval of a name-similar suggestion like BDP->CVP,
 MDP->"3L", SI->SEL).
-- suggest_cmp_matches.py: added temporal-sanity columns
+- 03_suggest_cmp_matches.py: added temporal-sanity columns
   candidate_manifesto_years (all years the candidate code has manifestos) and
   ches_party_waves (when CHES surveyed the party) — a missing_year before the
   party's first wave is a founding-date red flag; docstring now carries the
@@ -1076,11 +1075,11 @@ Rejected with reasons:
   review. Individual removals are documented at the 4c rules themselves.
 
 ### 2026-07-12 (Claude, part 20) — full Stage-0 review before Argon handoff
-Three parallel review agents (mk_ches_stack.R / root+quasi / Stage-1 contract
+Three parallel review agents (00_ches_stack.R / root+quasi / Stage-1 contract
 + Argon jobs); all findings dispositioned and applied. Outputs re-validated
 by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
 1,031 labeled, 924 train).
-- mk_ches_stack.R: (1) UTF-8 locale guard added — its iconv(from="") under a
+- 00_ches_stack.R: (1) UTF-8 locale guard added — its iconv(from="") under a
   C locale silently STRIPS non-ASCII from party names (data-destroying);
   (2) missing party_id column now stops instead of skipping the wave;
   (3) NEW per-wave column-loss reconciliation: everything dropped by the
@@ -1093,7 +1092,7 @@ by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
   stops (NA country_std cascades to permanently unmatchable rows); (6) NEW
   directory reconciliation: a CHES csv on disk but absent from
   WAVE_FILES/TREND_FILE aborts; (7) stale Stage-1 wording fixed.
-- mk_root_data.R: crosswalk now read from the PROJECT copy
+- 01_root_data.R: crosswalk now read from the PROJECT copy
   source_data/master_party_link.rds (was a hardcoded absolute path into
   Common_data/ — verified byte-identical before switching; refresh = copy from
   Common_data/output/); xlsx-shadows-csv stop for the fix file; DELETED the
@@ -1103,7 +1102,7 @@ by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
   eu_position/eu_russia sentinel stopifnot; stale language-snapshot comment
   replaced; `year`/`party` NA-on-averaged-rows behavior documented (unused
   by Python).
-- mk_quasi_sentences.R: iconv_utf8 with loss report (plain iconv NA-ed any
+- 02_quasi_sentences.R: iconv_utf8 with loss report (plain iconv NA-ed any
   quasi-sentence with one unconvertible byte — the exact bug class root was
   hardened against); date-parse + join-key stops (parity with root, prevents
   silent corpus divergence); force_refresh flag (was: delete-the-cache-dir);
@@ -1115,10 +1114,10 @@ by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
   embeddings anyway); unused Counter imports and bare except: fixed.
 - Argon jobs: all 10 now `cd "${PPE_ROOT:-$HOME/party_position_estimation}"`
   (project was renamed locally; set PPE_ROOT via qsub -v if the cluster path
-  differs); run_bow.job gained PYTHONIOENCODING=UTF-8; run_predict_models.job
+  differs); 10_bow.job gained PYTHONIOENCODING=UTF-8; 20_predict_models.job
   gained a GROUP_MODES override (default language,country,pooled).
 - Housekeeping: requirements.txt dropped stopwordsiso/snowballstemmer
-  (retired with the stop/stem BoW version); predict_models docstring
+  (retired with the stop/stem BoW version); 20_predict_models docstring
   country_std->countryname; CLAUDE.md §6 BoW keys now include relfreq.
 - Contract review verdict (agent 3): positional 73-target contract, path
   schemas, NaN handling, countryname grouping, quasi fallback, and the
@@ -1164,7 +1163,7 @@ those).
   (results are written only at the end -> total loss risk); killed at 43h and
   re-architected as 57 independent (model-group x feature) SGE jobs, each
   writing its own OUT_DIR under rm/prediction/split/, merged afterwards by
-  code/merge_split_results.py (missing-part and duplicate-cell guards).
+  code/21_merge_split_results.py (missing-part and duplicate-cell guards).
   argon_job/submit_split.sh generates the grid; argon_job/resubmit_missing.sh
   is the idempotent recovery loop (run any time: resubmits cells that have no
   results AND no live job — cluster nodes were being drained in early-morning
@@ -1191,7 +1190,7 @@ those).
   BERT country), linear_svr, rf, gbrt (only xlm/mb/alc_fasttext splits).
   Missing = ols/ridge/svr_rbf/xgboost everywhere, gbrt on 11 features,
   lasso/enet country on the BERT features.
-- Fix: run_predict_models.job now translates '+' -> ',' in MODELS and
+- Fix: 20_predict_models.job now translates '+' -> ',' in MODELS and
   GROUP_MODES; resubmit_missing.sh rewritten as the single source of truth
   for the FULL cell grid — legacy single-model dirs are honored as-is
   (fast_all=dummy, svmxgb_*=linear_svr, tree_*=rf) and gap-filling cells
@@ -1250,7 +1249,7 @@ STAGE-3 DESIGN (to implement):
 - Stage-2 completeness re-verified from the merged CSV before starting
   (1,819,624 rows, all 10 models, all three group modes; the only gap is the
   intended lasso/enet BERT-pooled exclusion, 1,168 candidates).
-- NEW `code/stage3_select.py` (LOCAL, done): per-target model selection from
+- NEW `code/30_select.py` (LOCAL, done): per-target model selection from
   the Stage-2 fold records. Default ridge x mean; challengers {ridge x cls,
   gbrt x mean, gbrt x cls} replace it only on a one-sided Nadeau-Bengio
   corrected paired t-test (fold variance x (1/25 + 1/4), alpha=.05) AND lower
@@ -1265,8 +1264,8 @@ STAGE-3 DESIGN (to implement):
   .complete resume markers on Argon make the addendum run cheap (labeled
   languages skip; only zero-label ones embed). Both GPU job scripts gained
   the env passthrough; submit with
-  `qsub -v PPE_INCLUDE_UNLABELED_LANGS=1 argon_job/run_manifestoberta.job`.
-- NEW `code/stage3_tune.py` + `argon_job/run_stage3_tune.job` (ARGON, to
+  `qsub -v PPE_INCLUDE_UNLABELED_LANGS=1 argon_job/19_manifestoberta.job`.
+- NEW `code/31_tune.py` + `argon_job/30_select_tune.job` (ARGON, to
   run): nested-CV tuning for the selected winners only, on
   mb x pooled x fixed (match_close). Outer RepeatedKFold(5x5, rs=42); inner:
   ridge = RidgeCV fine grid logspace(-3,5,81); gbrt = GridSearchCV(5-fold)
@@ -1280,19 +1279,19 @@ STAGE-3 DESIGN (to implement):
   + resume (rerun skips finished targets). Smoke-tested end-to-end on
   synthetic features (ridge + gbrt paths, resume verified).
 - NEXT: sync to Argon and (a) qsub the mb addendum GPU job, (b) qsub
-  run_stage3_tune.job; then implement stage3_final.py (refit + predictions
+  30_select_tune.job; then implement 32_final.py (refit + predictions
   for all docs with text + OOF export + conformal intervals + packaging)
-  and stage3_validate.py (leave-one-country-out, temporal holdout, external
+  and 33_validate.py (leave-one-country-out, temporal holdout, external
   benchmark correlations).
 
-### 2026-12-06 (Claude, part 27) — Argon jobs submitted + stage3_final.py
+### 2026-12-06 (Claude, part 27) — Argon jobs submitted + 32_final.py
 - Code synced to Argon (rsync -e "ssh -p 40"; the Stage-3 scripts, updated
   BERT scripts/jobs, and the gitignored rm/stage3/selection.csv). Jobs
   submitted with the new code: 6866965 manifestoberta_embed (addendum,
-  PPE_INCLUDE_UNLABELED_LANGS=1) and 6866966 stage3_tune. A pre-sync
+  PPE_INCLUDE_UNLABELED_LANGS=1) and 6866966 31_tune. A pre-sync
   submission (6866951) ran the old script (no addendum flag = would no-op)
   and was qdel'ed.
-- NEW `code/stage3_final.py` (design item 5; runs on Argon AFTER tuning +
+- NEW `code/32_final.py` (design item 5; runs on Argon AFTER tuning +
   addendum finish): per target — OOF predictions (RepeatedKFold 5x5 rs=42,
   mean/std over the 5 repeats), CV-conformal intervals (finite-sample
   corrected quantile of |OOF residuals|, default alpha=.10), refit on all
@@ -1301,7 +1300,7 @@ STAGE-3 DESIGN (to implement):
   target_codebook (params, skill, reliability flag high>=.25/moderate>=.10).
 - Two methodological points fixed during smoke testing:
   (a) OOF re-runs the full TUNING PROCEDURE inside each fold (RidgeCV fine
-      grid / GridSearchCV via stage3_tune builders) instead of replaying the
+      grid / GridSearchCV via 31_tune builders) instead of replaying the
       full-train parameters — replaying both leaks (params were selected on
       data including each fold's test rows) and mis-states the procedure's
       error; the deployed model still uses the full-train params (gbrt tree
@@ -1315,12 +1314,12 @@ STAGE-3 DESIGN (to implement):
 - Smoke chain (tune -> final) validated on a corrected synthetic fixture:
   OOF RMSE matches the nested-CV estimate (gbrt 1.89 vs 1.98, ridge 0.51 vs
   0.51); 90% conformal intervals cover 94.6% (conservative, as expected).
-- Still to implement: stage3_validate.py (LOCO, temporal holdout, external
+- Still to implement: 33_validate.py (LOCO, temporal holdout, external
   benchmarks — V-Party / Global Party Survey files not yet in source_data).
 
-### 2026-12-06 (Claude, part 28) — stage3_validate.py (design item 4)
-- NEW `code/stage3_validate.py` + `argon_job/run_stage3_validate.job`
-  (CPU; resumable per target like stage3_tune). Three modules
+### 2026-12-06 (Claude, part 28) — 33_validate.py (design item 4)
+- NEW `code/33_validate.py` + `argon_job/33_validate.job`
+  (CPU; resumable per target like 31_tune). Three modules
   (--modules loco,temporal,external), all using the per-target winner with
   the tuning procedure re-run inside every fit:
   (a) loco: per (target, country) hold out one country's labeled docs;
@@ -1340,28 +1339,28 @@ STAGE-3 DESIGN (to implement):
 
 ### 2026-12-30 (Claude, part 29) — folder cleanup + no-numeric-change fixes
 - Folders: `code/` -> `Code/`, `paper/` -> `Manuscript/` (git-tracked rename);
-  all jobs and `llm_scoring.py` now use `Code/` (Argon is case-sensitive:
+  all jobs and `53_llm_scoring.py` now use `Code/` (Argon is case-sensitive:
   rsync `Code/` + `argon_job/` and delete the old `code/` on Argon).
   Unreferenced 2025-08 snapshot `rm/Data_set_rm/` (5.5 GB) moved to
   `Data/Archive/Data_set_rm_2025-08/`.
-- `predict_models.py`: `--random-state` now also seeds the CV splitter
+- `20_predict_models.py`: `--random-state` now also seeds the CV splitter
   (was hard-coded 42; default unchanged).
-- `make_paper_assets.py`: temporal table reads both the legacy ragged
+- `90_paper_assets.py`: temporal table reads both the legacy ragged
   `temporal_results.csv` and the fixed 13-column schema (verified identical
   rows on the current file and on a fixed-schema rewrite of it).
-- `submit_split.sh` / `run_predict_models.job` example: multi-model lists use
+- `submit_split.sh` / `20_predict_models.job` example: multi-model lists use
   `+` (comma bug, see part 24).
 - Stage 3 (`tune`, `final`, `validate`, `grouped_cv`, `cmp_combo`): default
   output/input dirs follow `--dataset` via `stage3_dir()` — `rm/stage3` for
   match_close (unchanged), `rm/stage3/<dataset>` otherwise, so resume keys
   and `tuned_params.json` never mix datasets. `--meta-csv` defaults to
   `source_data/<dataset>.csv`. `selection.csv` stays shared.
-- Open: pooled Stage-2 file order is unsorted (`predict_models.py`
+- Open: pooled Stage-2 file order is unsorted (`20_predict_models.py`
   iterdir/glob) — check Argon listing order before sorting (may change
   pooled numbers).
 
 ### 2026-12-30 (Claude, part 30) — dead-code removal (no output change)
-- Transformer scripts (`train_xlm_roberta*.py`, `train_manifestoberta.py`):
+- Transformer scripts (`17_xlm_roberta*.py`, `19_manifestoberta.py`):
   removed the retired TF-IDF pooling path (`get_token_embeddings_cached`,
   `build_tfidf_from_cache`, the cache pass and branch) and two never-called
   helpers (`get_chunk_embeddings`, `get_document_embedding`); ~800 lines.
@@ -1370,7 +1369,7 @@ STAGE-3 DESIGN (to implement):
 - Static scripts: removed the unused `all_langs` block (fasttext, wiki_fasttext,
   glove_wiki). Unused imports/constants removed across Code/.
 - Kept on purpose: `L2_NORMALIZE` flag, `load_model(cache=...)` param (goes
-  with the shared-module refactor), `legacy_markers` in predict_models.py.
+  with the shared-module refactor), `legacy_markers` in 20_predict_models.py.
 
 ### 2026-12-30 (Claude, part 31) — standard project layout
 - Folder layout now matches the other Working Paper projects (see README):
@@ -1380,9 +1379,9 @@ STAGE-3 DESIGN (to implement):
   `argon_job/` -> `Code/argon_job/`. `.gitignore` now ignores `/Data/`.
 - New `Code/paths.py` (`RAW`, `PROCESSED`, `RM`; honours `PPE_ROOT`); every
   Python script imports from it. R scripts use `here("Data", ...)`.
-- Verified after the move: `make_paper_assets.py` regenerates all tables
+- Verified after the move: `90_paper_assets.py` regenerates all tables
   byte-identical (figures identical apart from the embedded timestamp);
-  `stage3_select.py` reproduces `selection.csv` exactly; all CLIs start;
+  `30_select.py` reproduces `selection.csv` exactly; all CLIs start;
   R scripts parse; every referenced input exists (except the optional
   `cmp_unmatched_fix_direct.xlsx`).
 - Argon: rsync `Code/`, then `bash Code/argon_job/migrate_layout_2026-12.sh`
@@ -1407,29 +1406,29 @@ STAGE-3 DESIGN (to implement):
   main() loops, nb_paired_test (3 differing variants), the job env block.
 
 ### 2026-12-30 (Claude, part 33) — baselines + two new GPU experiments
-- `Code/stage3_baselines.py` (committed 36a3059): mean / CMP parfam /
+- `Code/41_baselines.py` (committed 36a3059): mean / CMP parfam /
   parfam x country / RILE / CMP shares / MB / MB+CMP / MB-OOF+parfam on the
   grouped folds. lrgen grouped R2: parfam 0.706, MB 0.664, MB+parfam 0.773;
   median over 73 targets: parfam 0.267, MB 0.390, MB+parfam 0.459.
   Within-party change r ~ 0.15-0.27 for every method.
-- `Code/train_manifestoberta_topics.py` + `argon_job/run_manifestoberta_topics.job`:
+- `Code/50_manifestoberta_topics.py` + `argon_job/50_51_manifestoberta_topics.job`:
   ManifestoBERTa classifier head on every sentence (ICU; quasi variant) ->
   56 CMP topic shares per manifesto (soft and hard), all 3,290 docs.
-- `Code/stage3_topic_shares.py`: grouped-CV ridge on topic shares (+ parfam),
+- `Code/51_topic_shares.py`: grouped-CV ridge on topic shares (+ parfam),
   paired against baselines_results; human-vs-model coding check. Pipeline
   tested locally with a stand-in feature file (human CMP shares reproduce
   the cmp_shares baseline, lrgen 0.608 vs 0.610).
-- `Code/finetune_manifestoberta.py` + `argon_job/run_finetune.job`: end-to-end
+- `Code/52_finetune_manifestoberta.py` + `argon_job/52_finetune_manifestoberta.job`: end-to-end
   multi-task fine-tuning (73 targets, masked MSE, chunk mean -> doc mean),
   party-grouped folds (identical to grouped_cv for n = 924 targets), inner
   party-held-out validation for early stopping. Not executable locally (no
   torch): run the smoke test in the job header first.
 
 ### 2026-12-30 (Claude, part 34) — local follow-ups to the review
-- `Code/stage3_external_grouped.py` -> validation/external_correlations_grouped.csv:
+- `Code/44_external_grouped.py` -> validation/external_correlations_grouped.csv:
   party-held-out external correlations + party-cluster bootstrap CIs
   (old construction reproduced exactly; CHES-country r drops 0.00-0.03).
-- `Code/stage3_conformal_grouped.py` -> validation/conformal_grouped*.csv:
+- `Code/45_conformal_grouped.py` -> validation/conformal_grouped*.csv:
   exported intervals cover 0.86-0.87 of new-party docs on flagship axes;
   grouped recalibration (half-width ~+10-13%) restores 0.90; Mondrian by
   east/west fixes east under-coverage.
@@ -1438,12 +1437,12 @@ STAGE-3 DESIGN (to implement):
 - validation/grouped_contrasts_bh.csv: BH across targets (MB vs XLM-R 48->44,
   MB vs XNLI 43->36, XNLI vs XLM-R 15->0).
 - Summary: Manuscript/LOCAL_ANALYSES_2026-12-30.md.
-- (part 34, cont.) `Code/stage3_reliability_ceiling.py` + CHES expert-level
+- (part 34, cont.) `Code/46_reliability_ceiling.py` + CHES expert-level
   files (2014/2019/2024) in Data/Raw/ches/expert_level/ (downloaded
   2026-12-30 from chesdata.eu GitHub releases) -> validation/reliability_ceiling.csv.
   Flagship R2 ceiling 0.96-0.98, RMSE floor 0.31-0.51; one expert's typical
   deviation 0.93-1.50 (lrgen 1.16 vs MB+parfam RMSE 1.05).
-- (part 34, cont.) `Code/stage3_temporal_docs.py` + `argon_job/run_temporal_docs.job`:
+- (part 34, cont.) `Code/42_temporal_docs.py` + `argon_job/42_temporal_docs.job`:
   temporal holdout rerun keeping per-doc predictions; seen vs unseen party
   split and a time-and-party-held-out variant (5 test-party groups). Tested
   locally end to end on stand-in features in an isolated PPE_ROOT (75% of
@@ -1459,7 +1458,7 @@ STAGE-3 DESIGN (to implement):
 Review of Stages 0-3: Manuscript/PIPELINE_REVIEW_2026-12-30.md. Integrity
 checks pass (labels exact vs raw CHES; X/y/id alignment; no duplicate or
 failed cells; shared folds within cells). Fixes:
-- make_paper_assets.py: tbl_grid now averages within target first, over the
+- 90_paper_assets.py: tbl_grid now averages within target first, over the
   58 targets common to every cell (was a cell-weighted mean over different
   target sets; MB language 0.192 -> 0.166, country 0.208 -> 0.163). Paired
   figure drops country cells that copy a single-country language's cell
@@ -1468,20 +1467,20 @@ failed cells; shared folds within cells). Fixes:
   data): mean +0.071, +0.137 to +0.155 on core axes; the old "max +0.042"
   used 0 as the no-leak reference, but grouped skill under reshuffling is
   -0.078. Codebook skill uses oof_rmse_single when present.
-- stage3_final.py: gbrt OOF fits the deployed configuration (fixed
+- 32_final.py: gbrt OOF fits the deployed configuration (fixed
   early-stopped tree count; was a per-fold early-stopping grid search);
   conformal q and skill use single-fit (per-repeat) OOF residuals, new column
   oof_rmse_single; oof std ddof=1 as grouped_cv. Takes effect on rerun.
-- stage3_grouped_cv.py: grouped OOF also saves per-repeat predictions
+- 34_grouped_cv.py: grouped OOF also saves per-repeat predictions
   (oof_pred_r1..r5); refuses to append to an old-format file. Rerun on Argon.
-- predict_models.py: sorted file discovery (pooled row order, hence folds,
+- 20_predict_models.py: sorted file discovery (pooled row order, hence folds,
   no longer depends on the filesystem); a failing CV fit records an error row
   for that variant only instead of dropping the language's remaining cells.
-- mk_root_data.R / mk_quasi_sentences.R: corpus pinned with
+- 01_root_data.R / 02_quasi_sentences.R: corpus pinned with
   mp_use_corpus_version("2025-1") (newest originals in the cache are 2025-1).
-- suggest_cmp_matches.py: reads Data/Raw/master_party_link.rds (was a
+- 03_suggest_cmp_matches.py: reads Data/Raw/master_party_link.rds (was a
   hard-coded path outside the project); handles empty years / no candidates.
-- stage3_external_grouped.py: unlabeled docs mapped to CHES ids via the
+- 44_external_grouped.py: unlabeled docs mapped to CHES ids via the
   Party Facts crosswalk; 19 rows reclassed seen_party, r_held_out max |diff|
   0.003.
 - static_common.vocab_ok: GloVe/aligned text-vector loaders refuse files with
@@ -1489,3 +1488,37 @@ failed cells; shared folds within cells). Fixes:
 Not changed (documented): ridge alpha grid (changing it would mix grids
 across Stage-2 cells), BoW vocabulary/IDF on all labeled docs, selection
 multiplicity.
+
+### 2026-12-30 (Claude, part 36) — scripts renumbered in run order
+Every pipeline script now carries a two-digit run-order prefix; the first
+digit is the stage (0 data, 1 features, 2 grid, 3 engine, 4 validation
+analyses, 5 extensions, 9 paper). Shared modules keep plain names. Argon jobs
+carry the number of the script they run. Names in this file (including the
+older changelog entries) were updated to the new names; old -> new:
+- mk_ches_stack.R 00_ches_stack.R; mk_root_data.R 01_root_data.R;
+  mk_quasi_sentences.R 02_quasi_sentences.R; suggest_cmp_matches.py 03_.
+- bow_representation 10_bow; train_fasttext 11_fasttext_cc; train_fasttext_wiki
+  12_; train_glove_wiki 13_; train_aligned_fasttext 14_; train_alc_fasttext_wiki
+  15_; train_alc_glove_wiki 16_; train_xlm_roberta 17_; train_xlm_roberta_xnli
+  18_; train_manifestoberta 19_.
+- predict_models 20_; merge_split_results 21_.
+- stage3_select 30_select; stage3_tune 31_tune; stage3_final 32_final;
+  stage3_validate 33_validate; stage3_grouped_cv 34_grouped_cv.
+- stage3_cmp_combo 40_; stage3_baselines 41_; stage3_temporal_docs 42_;
+  build_benchmark_links 43_benchmark_links; stage3_external_grouped 44_;
+  stage3_conformal_grouped 45_; stage3_reliability_ceiling 46_.
+- train_manifestoberta_topics 50_; stage3_topic_shares 51_;
+  finetune_manifestoberta 52_; llm_scoring 53_; make_paper_assets
+  90_paper_assets.
+- Jobs: run_<name>.job -> <NN>_<name>.job (run_stage3_tune.job ->
+  30_select_tune.job; run_manifestoberta_topics.job ->
+  50_51_manifestoberta_topics.job; run_finetune.job ->
+  52_finetune_manifestoberta.job).
+Numbered modules cannot be imported with `import`; scripts that reuse
+another script's functions load it with importlib.import_module("34_grouped_cv")
+etc. Removed: argon_job/submit_split.sh and resubmit_missing.sh (Stage-2
+sweep complete; superseded), empty Code/Archive/. Checks: every script
+compiles and passes --help; 30/41/43/44/45/46/90 and 03 rerun locally with
+byte-identical outputs (18 files). On Argon, rsync Code/ with --delete so
+the old-named copies are removed.
+Local .venv now has torch 2.16 + transformers 5.27 (MPS available).

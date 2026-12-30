@@ -1,0 +1,39 @@
+#!/bin/bash
+#$ -cwd
+#$ -N mb_topics
+#$ -j y
+#$ -q UI-GPU
+#$ -pe smp 8
+#$ -l gpu=1
+#$ -M jchoi34@uiowa.edu
+#$ -m ea
+
+# Sentence-level CMP topic shares from ManifestoBERTa's classifier head
+# (Code/50_manifestoberta_topics.py, added 2026-12-30).
+# All 3,290 manifestos with text, ICU sentences + quasi-sentence variant.
+# Resumable per language (.complete markers). Rough estimate: a few hours.
+# Smoke test first:
+#   qsub -v PPE_TOPICS_ARGS="--modes icu --sample 3" Code/argon_job/50_51_manifestoberta_topics.job
+# (the smoke run writes files without .complete markers; delete
+#  Data/Processed/rm/embedding/manifestoberta_topics before the full run)
+# Afterwards copy back the two small topic_shares.csv files and run locally:
+#   python Code/51_topic_shares.py --mode icu   (and --mode quasi)
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export LC_CTYPE=en_US.UTF-8
+export PYTHONIOENCODING=UTF-8
+unset LANGUAGE
+
+module purge
+module load stack/2022.2
+module load stack/2022.2-base_arch
+
+source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
+
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
+mkdir -p logs
+conda activate party_pos
+
+nvidia-smi
+python Code/50_manifestoberta_topics.py ${PPE_TOPICS_ARGS:-}

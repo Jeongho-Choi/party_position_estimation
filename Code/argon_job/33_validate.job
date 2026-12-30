@@ -1,0 +1,53 @@
+#!/bin/bash
+#$ -cwd
+#$ -N 33_validate
+#$ -j y
+#$ -pe smp 16
+#$ -l h_rt=120:00:00
+#$ -M jchoi34@uiowa.edu
+#$ -m ea
+
+# Stage-3 validation job (CPU): leave-one-country-out + temporal holdout
+# (+ external benchmark correlations when Data/Processed/ (benchmark_links.csv) and Data/Raw/external/
+# benchmark_links.csv exists). Needs Data/Processed/rm/stage3/selection.csv and, for the
+# external module, Data/Processed/rm/stage3/predictions_long.csv from 32_final.py.
+#
+# Optional overrides at submit time (use '+' for commas, translated below):
+#   qsub -v MODULES="loco+temporal",TARGETS="lrgen+lrecon" Code/argon_job/33_validate.job
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export LC_CTYPE=en_US.UTF-8
+export PYTHONIOENCODING=UTF-8
+unset LANGUAGE
+
+module purge
+module load stack/2022.2
+module load stack/2022.2-base_arch
+
+source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
+
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
+mkdir -p logs
+
+conda activate party_pos
+
+MODULES=${MODULES:-loco,temporal,external}
+MODULES=${MODULES//+/,}   # qsub -v treats commas as variable separators
+TARGETS=${TARGETS:-all}
+TARGETS=${TARGETS//+/,}
+DATASET=${DATASET:-match_close}
+N_JOBS=${N_JOBS:--1}
+
+echo "=== 33_validate job configuration ==="
+echo "MODULES=${MODULES}"
+echo "TARGETS=${TARGETS}"
+echo "DATASET=${DATASET}"
+echo "N_JOBS=${N_JOBS}"
+echo "========================================="
+
+python Code/33_validate.py \
+  --modules "${MODULES}" \
+  --targets "${TARGETS}" \
+  --dataset "${DATASET}" \
+  --n-jobs "${N_JOBS}"

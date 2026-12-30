@@ -1,6 +1,6 @@
 """Shared settings and helpers for the static/ALC embedding scripts
-(train_fasttext, train_fasttext_wiki, train_glove_wiki, train_aligned_fasttext,
-train_alc_fasttext_wiki, train_alc_glove_wiki).
+(11_fasttext_cc, 12_fasttext_wiki, 13_glove_wiki, 14_aligned_fasttext,
+15_alc_fasttext_wiki, 16_alc_glove_wiki).
 
 Moved here verbatim on 2026-12-30: every function below was identical (same
 AST, docstrings aside) in each script that used it, and the settings had the

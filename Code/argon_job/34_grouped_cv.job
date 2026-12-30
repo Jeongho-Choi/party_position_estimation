@@ -1,0 +1,64 @@
+#!/bin/bash
+#$ -cwd
+#$ -N grouped_cv
+#$ -j y
+#$ -pe smp 16
+#$ -l h_rt=120:00:00
+#$ -M jchoi34@uiowa.edu
+#$ -m ea
+
+# Party-grouped CV + label-reshuffle audit (review response 2026-12-06).
+# Re-runs the paper's headline quantities under party-grouped folds and the
+# Jankowski-Huber reshuffle diagnostic. Resumable: rerun any time, finished
+# cells are skipped. After the xlm_roberta_xnli GPU job finishes, resubmit
+# with MODULES=pooled to add the xnli contrasts.
+#
+# Overrides ('+' translates to ',' below, qsub -v comma bug):
+#   qsub -v MODULES=pooled+percell+reshuffle,TARGETS=all Code/argon_job/34_grouped_cv.job
+# Grouped OOF predictions (LLM-arm baseline), all 73 targets:
+#   qsub -v MODULES=oof Code/argon_job/34_grouped_cv.job
+# Same on masked-text embeddings (comparative contamination probe):
+#   qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked,OOF_TARGETS=lrgen+lrecon Code/argon_job/34_grouped_cv.job
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export LC_CTYPE=en_US.UTF-8
+export PYTHONIOENCODING=UTF-8
+unset LANGUAGE
+
+module purge
+module load stack/2022.2
+module load stack/2022.2-base_arch
+
+source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
+
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
+mkdir -p logs
+
+conda activate party_pos
+
+MODULES=${MODULES:-pooled,percell,reshuffle}
+MODULES=${MODULES//+/,}
+TARGETS=${TARGETS:-all}
+TARGETS=${TARGETS//+/,}
+DATASET=${DATASET:-match_close}
+N_PERMS=${N_PERMS:-10}
+N_JOBS=${N_JOBS:--1}
+OOF_FEATURE=${OOF_FEATURE:-manifestoberta}
+OOF_TARGETS=${OOF_TARGETS:-all}
+OOF_TARGETS=${OOF_TARGETS//+/,}
+
+echo "=== grouped_cv job configuration ==="
+echo "MODULES=${MODULES} TARGETS=${TARGETS} DATASET=${DATASET}"
+echo "N_PERMS=${N_PERMS} N_JOBS=${N_JOBS}"
+echo "OOF_FEATURE=${OOF_FEATURE} OOF_TARGETS=${OOF_TARGETS}"
+echo "===================================="
+
+python Code/34_grouped_cv.py \
+  --modules "${MODULES}" \
+  --targets "${TARGETS}" \
+  --dataset "${DATASET}" \
+  --n-perms "${N_PERMS}" \
+  --oof-feature "${OOF_FEATURE}" \
+  --oof-targets "${OOF_TARGETS}" \
+  --n-jobs "${N_JOBS}"

@@ -67,7 +67,7 @@ Draft v1 — 2026-12-06. Target: Political Analysis / PSRM, ~10,000 words.
 Stage-3 numbers still computing on the cluster appear as bracketed
 All Stage-3 placeholders are resolved with real numbers (S3-TUNE,
 S3-LOCO, S3-TEMP, S3-FINAL, S3-EXT). External validation: GPS +
-V-Party via the PartyFacts crosswalk (code/build_benchmark_links.py;
+V-Party via the PartyFacts crosswalk (code/43_benchmark_links.py;
 OOF-corrected correlations in rm/stage3/validation/
 external_correlations_oof.csv).
 Citations are plain-text author-year for now; references.bib does not

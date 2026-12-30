@@ -18,7 +18,7 @@ the main session; "reported" = reviewer's check only.
 - **Stage 2.** 1.82M rows: no duplicates, no failed folds, identical n and
   identical folds across models and representations within a cell, pooled n
   = sum of language n; NB correction correct; FLAG constants in
-  make_paper_assets match the CSV (reported, two reviewers).
+  90_paper_assets match the CSV (reported, two reviewers).
 - **Stage 3.** Reshuffle, LOCO, tuning and BH numbers in the text match the
   CSVs; external-benchmark scale reversals match the codebooks (reported).
 
@@ -39,14 +39,14 @@ the main session; "reported" = reviewer's check only.
 | # | Finding | Action |
 |---|---|---|
 | B1 | Pooled Stage-2 file order unsorted (known); effect large for small targets (eu_russia RMSE 2.141 vs 2.304) | Sort; rerun pooled cells on Argon |
-| B2 | CMP corpus version not pinned (`mp_use_corpus_version` never called); cache labelled MPDS2025a | Pin version in mk_root_data.R and mk_quasi_sentences.R |
+| B2 | CMP corpus version not pinned (`mp_use_corpus_version` never called); cache labelled MPDS2025a | Pin version in 01_root_data.R and 02_quasi_sentences.R |
 | B3 | Stage-1 resume markers ignore label/data version; stale per-target files never deleted | Argon: compare *.y.csv with current match_close |
 | B4 | Partial downloads of wiki/GloVe vectors can load as an empty vocabulary (no `.part` file) | Argon: check "vectors loaded" log lines; add .part pattern |
-| B5 | predict_models.py: one failing country cell silently drops the language's remaining cells (0 error rows today) | Narrow the try block |
+| B5 | 20_predict_models.py: one failing country cell silently drops the language's remaining cells (0 error rows today) | Narrow the try block |
 | B6 | gbrt OOF/conformal uses GridSearch per fold, deployed model uses fixed trees (1 target: immigrate_dissent) | Align |
-| B7 | Ridge alpha grid saturated (upper bound in 27–32% of transformer cells; lower in ~87% of BoW cells, i.e. BoW ridge ≈ OLS) | Widen grid; flagship impact ≤ 0.008 (checked via stage3_tune) |
-| B8 | stage3_external_grouped: unlabeled docs have no CHES id, so "seen party" is decided by CMP code only (12 rows misclassed) | Use the PartyFacts / crosswalk mapping |
-| B9 | suggest_cmp_matches.py: hard-coded path outside the project; crashes on empty years / no candidates (helper only) | Fix |
+| B7 | Ridge alpha grid saturated (upper bound in 27–32% of transformer cells; lower in ~87% of BoW cells, i.e. BoW ridge ≈ OLS) | Widen grid; flagship impact ≤ 0.008 (checked via 31_tune) |
+| B8 | 44_external_grouped: unlabeled docs have no CHES id, so "seen party" is decided by CMP code only (12 rows misclassed) | Use the PartyFacts / crosswalk mapping |
+| B9 | 03_suggest_cmp_matches.py: hard-coded path outside the project; crashes on empty years / no candidates (helper only) | Fix |
 | B10 | BoW vocabulary / IDF fitted on all labeled docs incl. CV validation folds (label-free) | Note in paper |
 
 ## C. Design caveats (known, keep in the paper)
@@ -63,7 +63,7 @@ the main session; "reported" = reviewer's check only.
 | A1 reshuffle audit | tbl_audit now has the leakage row (mean +0.071; core axes +0.137 to +0.155). Draft text (l. 36, 121, 533) still says +0.042: rewrite |
 | A2 tbl_grid | Fixed: within-target mean over the 58 targets common to every cell (MB 0.166 / 0.163 / 0.270) |
 | A3 paired figure | Fixed: duplicates dropped. MB vs XLM-R n 81,524, win 78.2%, median +0.197; ALC-fastText vs fastText-Wiki n 40,122, win 55.3%, median +0.009 |
-| A4 bagged OOF | Code fixed (single-fit RMSE, per-repeat conformal, per-repeat grouped OOF columns); numbers change after the Argon rerun of stage3_final and grouped_cv `oof` |
+| A4 bagged OOF | Code fixed (single-fit RMSE, per-repeat conformal, per-repeat grouped OOF columns); numbers change after the Argon rerun of 32_final and grouped_cv `oof` |
 | A5 selection multiplicity | Not changed; report in the paper |
 | A6, A7 | Not changed; report in the paper |
 | B1 | Fixed (sorted discovery); pooled Stage-2 cells need an Argon rerun to change |

@@ -3,7 +3,7 @@
 Follow-up to REVIEW_2026-12-30.md (items B1, B3, B4, B5, B7). All on existing
 files; no Argon. Scripts in Code/, outputs in Data/Processed/rm/stage3/.
 
-## 1. Baselines (B1) — `stage3_baselines.py`
+## 1. Baselines (B1) — `41_baselines.py`
 
 Party-grouped 5x5 folds (seed 42), identical to grouped_cv (checked).
 
@@ -26,7 +26,7 @@ Party-grouped 5x5 folds (seed 42), identical to grouped_cv (checked).
 - Within-party change r: 0.15–0.27 for MB, similar for CMP shares, lower for
   parfam. No method tracks change over time well.
 
-## 2. External correlations, party-held-out (B4, B5) — `stage3_external_grouped.py`
+## 2. External correlations, party-held-out (B4, B5) — `44_external_grouped.py`
 
 The old construction reproduces the published table exactly. Using grouped
 OOF for labeled manifestos and dropping unlabeled manifestos of parties with
@@ -46,7 +46,7 @@ labeled ones lowers CHES-country correlations by 0.00–0.03:
 CIs: 2,000 party-cluster bootstrap resamples. CHES-LA intervals are wide;
 "r ≈ 0.6" there should be reported with its CI.
 
-## 3. Conformal intervals for new parties (B7) — `stage3_conformal_grouped.py`
+## 3. Conformal intervals for new parties (B7) — `45_conformal_grouped.py`
 
 | | lrgen | lrecon | galtan | eu_position | immigrate | median, 73 |
 |---|---|---|---|---|---|---|
@@ -94,7 +94,7 @@ Generic (XNLI) fine-tuning gains survive no correction; ALC gains none.
   expert SDs for 3–4 items; 2017 adds expert counts) but not both for the
   same wave. Needs the public expert-level files (2014, 2019, 2024).
 
-## 6. Expert-disagreement ceiling (B6) — `stage3_reliability_ceiling.py`
+## 6. Expert-disagreement ceiling (B6) — `46_reliability_ceiling.py`
 
 Public CHES expert-level files (2014, 2019, 2024; Data/Raw/ches/expert_level/).
 Reconstructed party means match the published means (median r 0.999; flagship

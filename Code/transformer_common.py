@@ -1,5 +1,5 @@
 """Shared settings and helpers for the frozen-transformer embedding scripts
-(train_xlm_roberta, train_xlm_roberta_xnli, train_manifestoberta).
+(17_xlm_roberta, 18_xlm_roberta_xnli, 19_manifestoberta).
 
 Moved here verbatim on 2026-12-30: every function below was identical (same
 AST, docstrings aside) in all three scripts, and the settings had the same

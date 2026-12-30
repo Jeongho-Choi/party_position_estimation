@@ -4,7 +4,7 @@
 | --- | --- |
 | `Manuscript/` | The manuscript and appendix being edited (`draft_v1.qmd`, companion, `assets/`, `lit/`). Earlier versions go to `Manuscript/Archive/`. |
 | `Data/` | `Raw/` holds original data, unchanged. `Processed/` holds derived files; `Processed/rm/` holds generated features, predictions and Stage-3 outputs. |
-| `Code/` | Scripts in use (run order below). `Code/argon_job/` holds the Argon jobs; `Code/paths.py` defines every data folder. Earlier versions go to `Code/Archive/`. |
+| `Code/` | Scripts in use (run order below). `Code/argon_job/` holds the Argon jobs; `Code/paths.py` defines every data folder. |
 | `Presentation/` | Slides, posters and talks. |
 | `Submission/` | One folder per journal, such as `Submission/CPS/`. |
 | `Legacy/` | Older files that have not been sorted yet. |
@@ -41,9 +41,9 @@ Train/test split is defined by label availability: a manifesto with a CHES score
 
 | Script | What it does | Key outputs |
 |----|----|----|
-| `Code/mk_ches_stack.R` | Builds the CHES source: 1999–2024 trend file + row-level wave supplement (every (party, wave) evaluation missing from the trend — TR/NO/CH/IS, dropped parties, the 2017 flash wave; election years derived from the CMP election calendar where absent). Harmonizes wave/trend variable-name drift. | `ches_stack.rds`, `ches_combine.csv` |
-| `Code/mk_root_data.R` | Party ID matching: links CHES parties to CMP manifestos via the PartyFacts crosswalk (`master_party_link.rds`), applies hand-verified fixes, resolves multi-wave and party-code-change cases, downloads/attaches manifesto texts (API-cached). Exports the unmatched-parties list. | `match_close.csv`, `match_avg.csv`, `root_datasets.rds`, `cmp_unmatched_ches_parties.csv` |
-| `Code/mk_quasi_sentences.R` | Extracts CMP quasi-sentences (human-coded meaning units) for the transformer `quasi` chunking mode. | `quasi_sentences.csv`, `quasi_sentences_summary.csv` |
+| `Code/00_ches_stack.R` | Builds the CHES source: 1999–2024 trend file + row-level wave supplement (every (party, wave) evaluation missing from the trend — TR/NO/CH/IS, dropped parties, the 2017 flash wave; election years derived from the CMP election calendar where absent). Harmonizes wave/trend variable-name drift. | `ches_stack.rds`, `ches_combine.csv` |
+| `Code/01_root_data.R` | Party ID matching: links CHES parties to CMP manifestos via the PartyFacts crosswalk (`master_party_link.rds`), applies hand-verified fixes, resolves multi-wave and party-code-change cases, downloads/attaches manifesto texts (API-cached). Exports the unmatched-parties list. | `match_close.csv`, `match_avg.csv`, `root_datasets.rds`, `cmp_unmatched_ches_parties.csv` |
+| `Code/02_quasi_sentences.R` | Extracts CMP quasi-sentences (human-coded meaning units) for the transformer `quasi` chunking mode. | `quasi_sentences.csv`, `quasi_sentences_summary.csv` |
 
 ### Data inventory (as of 2026-07-11; regenerated with each Stage-0 run)
 
@@ -73,12 +73,12 @@ match_avg (waves averaged) — every downstream stage runs on both.
 
 ### Missing-link recovery workflow
 
-`mk_root_data.R` exports CHES parties that could not be attached to a manifesto — currently 461 (174 `no_cmp_link`: crosswalk has no CMP id; 5 `link_removed_manual`: every link the party had was hand-removed as erroneous or unidentifiable; 282 `year_mismatch`: no code of the party has a manifesto for the evaluated election year, \~50 of them 2024-only CMP release lag):
+`01_root_data.R` exports CHES parties that could not be attached to a manifesto — currently 461 (174 `no_cmp_link`: crosswalk has no CMP id; 5 `link_removed_manual`: every link the party had was hand-removed as erroneous or unidentifiable; 282 `year_mismatch`: no code of the party has a manifesto for the evaluated election year, \~50 of them 2024-only CMP release lag):
 
 1.  Read `Data/Processed/cmp_unmatched_ches_parties.csv` (who is missing and why).
-2.  Consult `Data/Processed/cmp_match_suggestions.csv` — ranked CMP-code candidates from `Code/suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
+2.  Consult `Data/Processed/cmp_match_suggestions.csv` — ranked CMP-code candidates from `Code/03_suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
 3.  Approve a link by adding a row to `Data/Raw/cmp_unmatched_fix_direct.csv` (`ches_party_id`, `connected_cmp_id`, optional `year_from`/`year_to` for party code changes, e.g. NEOS: LIF-era code → 42430 from 2013).
-4.  Re-run `mk_root_data.R` — fixes are applied automatically and the unmatched list is re-exported.
+4.  Re-run `01_root_data.R` — fixes are applied automatically and the unmatched list is re-exported.
 
 ## Stage 1 — Text representation (23 representations, 4 tiers)
 
@@ -138,24 +138,60 @@ All scale-sensitive models run inside `StandardScaler` pipelines (fit per CV fol
 
 ## Pipeline
 
-```         
-# Stage 0 — data preparation (R)
-1. Rscript Code/mk_ches_stack.R        # CHES source: 1999-2024 trend + TR/NO/CH/IS wave supplement
-2. Rscript Code/mk_root_data.R         # link CHES <-> CMP (party id matching), attach text
-                                       #   -> match_close/avg.csv
-3. Rscript Code/mk_quasi_sentences.R   # quasi-sentence chunks for BERT models
+Scripts are numbered in run order; the first digit is the stage. Shared
+modules (`paths.py`, `static_common.py`, `transformer_common.py`) have no
+number. Run everything from the project root.
 
-# Stage 1 — text representation (Python)
-4. python  Code/bow_representation.py  # one script per family
-   python  Code/train_fasttext.py, train_*_wiki.py, train_aligned_fasttext.py,
-           train_alc_*.py, train_xlm_roberta.py, train_manifestoberta.py
+```
+# Stage 0 - data preparation (R)
+00_ches_stack.R              CHES source: 1999-2024 trend + wave supplement
+01_root_data.R               link CHES <-> CMP, attach text -> match_close/avg.csv
+02_quasi_sentences.R         quasi-sentence chunks for the BERT models
+03_suggest_cmp_matches.py    helper: ranked CMP candidates for unmatched CHES parties
 
-# Stage 2 — model prediction
-5. python  Code/predict_models.py      # comparison -> model_results_all.csv,
-                                       #   model_feature_method_summary.csv
+# Stage 1 - text representations (Argon)
+10_bow.py                    bag of words (count / relfreq / tf-idf)
+11_fasttext_cc.py            fastText Common Crawl+Wiki
+12_fasttext_wiki.py          fastText Wiki
+13_glove_wiki.py             GloVe Wiki
+14_aligned_fasttext.py       aligned fastText
+15_alc_fasttext_wiki.py      ALC on fastText Wiki
+16_alc_glove_wiki.py         ALC on GloVe Wiki
+17_xlm_roberta.py            frozen XLM-R-large
+18_xlm_roberta_xnli.py       XLM-R-large XNLI
+19_manifestoberta.py         ManifestoBERTa
+
+# Stage 2 - model comparison grid (Argon)
+20_predict_models.py         repeated 5x5 CV grid -> model_results_all.csv
+21_merge_split_results.py    merge split-job outputs
+
+# Stage 3 - engine (select, tune, deploy, validate)
+30_select.py                 model/pooling choice per target -> selection.csv
+31_tune.py                   hyperparameter tuning (Argon)
+32_final.py                  OOF, conformal intervals, predictions for all docs (Argon)
+33_validate.py               LOCO, temporal, external validation (Argon)
+34_grouped_cv.py             party-grouped CV, reshuffle audit, grouped OOF (Argon)
+
+# Stage 4 - validation analyses
+40_cmp_combo.py              CMP codes vs ManifestoBERTa under grouped CV (Argon)
+41_baselines.py              baseline table (party mean, family, CMP shares, stacks)
+42_temporal_docs.py          per-document temporal holdout (Argon)
+43_benchmark_links.py        link manifestos to GPS / V-Party / CHES-LA
+44_external_grouped.py       held-out external correlations
+45_conformal_grouped.py      interval coverage on new parties
+46_reliability_ceiling.py    CHES expert-level reliability ceiling
+
+# Stage 5 - extensions
+50_manifestoberta_topics.py  sentence-level topic shares (GPU)
+51_topic_shares.py           grouped CV on topic shares
+52_finetune_manifestoberta.py  multi-task fine-tuning (GPU)
+53_llm_scoring.py            LLM scoring arm (API budget needed)
+
+# Paper
+90_paper_assets.py           tables and figures -> Manuscript/assets/
 ```
 
-Feature generation (Stage 1) and the Stage-2 comparison run on Argon (SGE): `qsub Code/argon_job/run_*.job` (BERT jobs need the GPU queue; see CLAUDE.md §8 for resources).
+Feature generation (Stage 1) and the Stage-2 comparison run on Argon (SGE): `qsub Code/argon_job/<NN>_<name>.job` (same number as the script it runs) (BERT jobs need the GPU queue; see CLAUDE.md §8 for resources).
 
 **Argon locale note:** macOS Terminal sends `LC_CTYPE="UTF-8"` over SSH, which is not a valid Linux locale — SGE's perl-based submission verifier then rejects every `qsub` with `JSV stderr: perl: warning: Setting locale failed`. Fix once per session (or add to Argon's `~/.bashrc`):
 

@@ -23,8 +23,8 @@ LLM 비교를 돌리기 **전에** 각 결과 시나리오의 결론을 적어�
 돌려보고 나서 결론을 끼워 맞추는 것을 방지하고, 특히 "LLM이 다 이기는 경우"에
 논문이 어떻게 바뀌는지를 미리 합의해두기 위함이다.
 
-실행 코드: `code/llm_scoring.py` · 프롬프트: `code/llm_prompts/*.txt`
-(§5에서 한 줄씩 해설) · 기준선 생성: `code/stage3_grouped_cv.py --modules oof`.
+실행 코드: `code/53_llm_scoring.py` · 프롬프트: `code/llm_prompts/*.txt`
+(§5에서 한 줄씩 해설) · 기준선 생성: `code/34_grouped_cv.py --modules oof`.
 
 ## v1.3에서 이 문서가 바뀐 이유
 
@@ -76,7 +76,7 @@ LLM 비교를 돌리기 **전에** 각 결과 시나리오의 결론을 적어�
 
 - **파일**: `rm/stage3/grouped_oof_manifestoberta.csv` (긴 형식: manifesto_id,
   party_group, target, y, oof_pred, oof_sd). 생성은 Argon에서
-  `qsub -v MODULES=oof argon_job/run_grouped_cv.job` (§6 0단계).
+  `qsub -v MODULES=oof argon_job/34_grouped_cv.job` (§6 0단계).
 - **내용**: 각 타겟의 선정 엔진(selection.csv: 7개 타겟 중 lrecon_blur만
   ridge×CLS, 나머지 ridge×mean), ManifestoBERTa×pooled×fixed, 정당 단위
   5×5 fold. 반복마다 모든 정당이 한 번씩 테스트되므로 문서마다 예측이 정확히
@@ -254,9 +254,9 @@ v1.3에서 프롬프트 문구는 바뀌지 않았다. 바뀐 것은 기준선�
 
 ```text
 0. (신규, LLM 실행 여부와 무관하게 지금 돌려도 됨) grouped OOF 기준선:
-   qsub -v MODULES=oof argon_job/run_grouped_cv.job
+   qsub -v MODULES=oof argon_job/34_grouped_cv.job
    -> rm/stage3/grouped_oof_manifestoberta.csv 를 로컬로 rsync
-1. (이미 가능) dry-run:  python code/llm_scoring.py --mode dry --variant zero
+1. (이미 가능) dry-run:  python code/53_llm_scoring.py --mode dry --variant zero
 2. 서브샘플 CSV 확정(무명 정당 정의) -> rm/llm/obscure_ids.csv
 3. Claude 제출: --mode submit --variant zero / --variant few /
    --variant zero --mask
@@ -264,7 +264,7 @@ v1.3에서 프롬프트 문구는 바뀌지 않았다. 바뀐 것은 기준선�
    (단가·컨텍스트 한도 확인 후)
 5. Llama: 같은 JSONL을 Argon GPU 잡으로
 6. 마스킹 텍스트 ManifestoBERTa 재임베딩 잡(Argon, 아직 없음 — 작성 필요)
-   -> qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked argon_job/run_grouped_cv.job
+   -> qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked argon_job/34_grouped_cv.job
 7. --mode fetch -> rm/llm/scores_*.csv -> grouped OOF와 병합,
    정당 군집 부트스트랩으로 판정
 ```

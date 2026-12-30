@@ -1,0 +1,40 @@
+#!/bin/bash
+#$ -cwd
+#$ -N temporal_docs
+#$ -j y
+#$ -pe smp 16
+#$ -l h_rt=48:00:00
+#$ -M jchoi34@uiowa.edu
+#$ -m ea
+
+# Temporal holdout with per-document predictions, split by seen / unseen
+# parties, plus a time-and-party-held-out variant (Code/42_temporal_docs.py,
+# added 2026-12-30). CPU only; needs the ManifestoBERTa feature files and
+# Data/Processed/rm/stage3/selection.csv. Resumable per target.
+# Each target refits the selected model 1 + 5 times (original + 5 party groups).
+# The log checks the original-design RMSE against temporal_results.csv
+# ("MISMATCH" would mean the rerun does not reproduce the published fit).
+# Quick check first:
+#   qsub -v TARGETS=lrgen Code/argon_job/42_temporal_docs.job
+# Afterwards copy back validation/temporal_docs.csv and temporal_split_summary.csv.
+
+export LANG=en_US.UTF-8
+export LC_ALL=en_US.UTF-8
+export LC_CTYPE=en_US.UTF-8
+export PYTHONIOENCODING=UTF-8
+unset LANGUAGE
+
+module purge
+module load stack/2022.2
+module load stack/2022.2-base_arch
+
+source /Users/jchoi34/miniconda3/etc/profile.d/conda.sh
+
+cd "${PPE_ROOT:-$HOME/party_position_estimation}"
+mkdir -p logs
+conda activate party_pos
+
+python Code/42_temporal_docs.py \
+  --targets "${TARGETS:-all}" \
+  --dataset "${DATASET:-match_close}" \
+  --n-jobs "${N_JOBS:--1}"
