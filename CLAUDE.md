@@ -1443,3 +1443,8 @@ STAGE-3 DESIGN (to implement):
   2026-12-30 from chesdata.eu GitHub releases) -> validation/reliability_ceiling.csv.
   Flagship R2 ceiling 0.96-0.98, RMSE floor 0.31-0.51; one expert's typical
   deviation 0.93-1.50 (lrgen 1.16 vs MB+parfam RMSE 1.05).
+- (part 34, cont.) `Code/stage3_temporal_docs.py` + `argon_job/run_temporal_docs.job`:
+  temporal holdout rerun keeping per-doc predictions; seen vs unseen party
+  split and a time-and-party-held-out variant (5 test-party groups). Tested
+  locally end to end on stand-in features in an isolated PPE_ROOT (75% of
+  lrgen test docs from seen parties, as the review found); real run on Argon.
