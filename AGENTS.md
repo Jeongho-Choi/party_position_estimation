@@ -1332,3 +1332,25 @@ STAGE-3 DESIGN (to implement):
 - Smoke-tested on the synthetic fixture (3 countries x 3 election years):
   LOCO ratio ~1.0 on synthetic (no country structure, as expected), temporal
   and external outputs verified.
+
+### 2026-12-30 (Claude, part 29) — folder cleanup + no-numeric-change fixes
+- Folders: `code/` -> `Code/`, `paper/` -> `Manuscript/` (git-tracked rename);
+  all jobs and `llm_scoring.py` now use `Code/` (Argon is case-sensitive:
+  rsync `Code/` + `argon_job/` and delete the old `code/` on Argon).
+  Unreferenced 2025-08 snapshot `rm/Data_set_rm/` (5.5 GB) moved to
+  `Data/Archive/Data_set_rm_2025-08/`.
+- `predict_models.py`: `--random-state` now also seeds the CV splitter
+  (was hard-coded 42; default unchanged).
+- `make_paper_assets.py`: temporal table reads both the legacy ragged
+  `temporal_results.csv` and the fixed 13-column schema (verified identical
+  rows on the current file and on a fixed-schema rewrite of it).
+- `submit_split.sh` / `run_predict_models.job` example: multi-model lists use
+  `+` (comma bug, see part 24).
+- Stage 3 (`tune`, `final`, `validate`, `grouped_cv`, `cmp_combo`): default
+  output/input dirs follow `--dataset` via `stage3_dir()` — `rm/stage3` for
+  match_close (unchanged), `rm/stage3/<dataset>` otherwise, so resume keys
+  and `tuned_params.json` never mix datasets. `--meta-csv` defaults to
+  `source_data/<dataset>.csv`. `selection.csv` stays shared.
+- Open: pooled Stage-2 file order is unsorted (`predict_models.py`
+  iterdir/glob) — check Argon listing order before sorting (may change
+  pooled numbers).

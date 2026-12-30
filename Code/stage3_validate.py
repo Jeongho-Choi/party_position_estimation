@@ -51,6 +51,16 @@ from stage3_tune import build_gbrt_tuned, build_ridge_tuned
 logger = logging.getLogger("stage3_validate")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+
+def stage3_dir(dataset: str) -> Path:
+    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
+    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    tuned_params.json never mix datasets."""
+    base = PROJECT_DIR / "rm" / "stage3"
+    return base if dataset == "match_close" else base / dataset
+
+
 ENGINE_FEATURE = "manifestoberta"
 RANDOM_STATE = 42
 
@@ -298,19 +308,19 @@ def main() -> None:
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
                         default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
-    parser.add_argument("--tuning-results",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "tuning_results.csv"))
+    parser.add_argument("--tuning-results", default=None,
+                        help="Default: <stage3 dir for dataset>/tuning_results.csv")
     parser.add_argument("--feature-dir",
                         default=str(PROJECT_DIR / "rm" / "embedding" / ENGINE_FEATURE))
-    parser.add_argument("--meta-csv",
-                        default=str(PROJECT_DIR / "source_data" / "match_close.csv"))
-    parser.add_argument("--predictions-csv",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "predictions_long.csv"))
+    parser.add_argument("--meta-csv", default=None,
+                        help="Default: source_data/<dataset>.csv")
+    parser.add_argument("--predictions-csv", default=None,
+                        help="Default: <stage3 dir for dataset>/predictions_long.csv")
     parser.add_argument("--external-links",
                         default=str(PROJECT_DIR / "source_data" / "external" /
                                     "benchmark_links.csv"))
-    parser.add_argument("--out-dir",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "validation"))
+    parser.add_argument("--out-dir", default=None,
+                        help="Default: <stage3 dir for dataset>/validation")
     parser.add_argument("--targets", default="all")
     parser.add_argument("--train-end", type=int, default=TRAIN_END)
     parser.add_argument("--test-start", type=int, default=TEST_START)
@@ -325,7 +335,14 @@ def main() -> None:
     if bad:
         raise SystemExit(f"Unknown modules: {sorted(bad)}")
 
-    out_dir = Path(args.out_dir)
+    s3 = stage3_dir(args.dataset)
+    out_dir = Path(args.out_dir) if args.out_dir else s3 / "validation"
+    if args.tuning_results is None:
+        args.tuning_results = str(s3 / "tuning_results.csv")
+    if args.predictions_csv is None:
+        args.predictions_csv = str(s3 / "predictions_long.csv")
+    if args.meta_csv is None:
+        args.meta_csv = str(PROJECT_DIR / "source_data" / f"{args.dataset}.csv")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if "external" in modules:

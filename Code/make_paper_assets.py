@@ -299,13 +299,22 @@ md_table(pd.concat([t_lo, summary_row], ignore_index=True),
 import csv
 rows = []
 with open(ROOT / "rm/stage3/validation/temporal_results.csv") as f:
-    rd = csv.reader(f); next(rd)
+    rd = csv.reader(f); header = next(rd)
+    # Two layouts: the current fixed 13-column schema (header has "rmse"),
+    # and the legacy ragged file (8-column header; skip rows have 8 fields,
+    # evaluated rows 13 fields in the fixed-schema order).
+    fixed = "rmse" in header
+    cols = (header if fixed else
+            ["target_ches", "model", "pooling", "train_end", "test_start",
+             "n_train", "n_test", "rmse", "mae", "mean_error", "r2",
+             "y_test_std", "skip_reason"])
     for row in rd:
-        if len(row) == 8:
+        r = dict(zip(cols, row))
+        if r.get("skip_reason") or len(row) == 8:
             continue
-        rows.append(dict(target=row[0], n_train=int(row[5]),
-                         n_test=int(row[6]), rmse=float(row[7]),
-                         mean_error=float(row[9]), r2=float(row[10])))
+        rows.append(dict(target=r["target_ches"], n_train=int(r["n_train"]),
+                         n_test=int(r["n_test"]), rmse=float(r["rmse"]),
+                         mean_error=float(r["mean_error"]), r2=float(r["r2"])))
 te = pd.DataFrame(rows)
 te["cv_rmse"] = te.target.map(tu.set_index("target_ches").tuned_rmse_mean)
 te["ratio"] = te.rmse / te.cv_rmse

@@ -14,7 +14,7 @@
 # - enforces minimum 15 training samples per candidate
 #
 # Optional overrides at submit time:
-#   qsub -v MODELS="rf,ridge,xgboost",FEATURE_TYPE="all",MIN_TRAIN=15,CV_SPLITS=5,CV_REPEATS=5,OUT_DIR="rm/prediction/models" argon_job/run_predict_models.job
+#   qsub -v MODELS="rf+ridge+xgboost",FEATURE_TYPE="all",MIN_TRAIN=15,CV_SPLITS=5,CV_REPEATS=5,OUT_DIR="rm/prediction/models" argon_job/run_predict_models.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8

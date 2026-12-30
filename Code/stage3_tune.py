@@ -57,6 +57,15 @@ logger = logging.getLogger("stage3_tune")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
+
+def stage3_dir(dataset: str) -> Path:
+    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
+    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    tuned_params.json never mix datasets."""
+    base = PROJECT_DIR / "rm" / "stage3"
+    return base if dataset == "match_close" else base / dataset
+
+
 ENGINE_FEATURE = "manifestoberta"
 ENGINE_CHUNKING = "fixed"
 
@@ -259,8 +268,8 @@ def main() -> None:
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
                         default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
-    parser.add_argument("--out-dir",
-                        default=str(PROJECT_DIR / "rm" / "stage3"))
+    parser.add_argument("--out-dir", default=None,
+                        help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     parser.add_argument("--targets", default="all",
                         help="Comma-separated subset of targets (default all).")
     parser.add_argument("--feature-dir",
@@ -280,7 +289,7 @@ def main() -> None:
         wanted = {t.strip() for t in args.targets.split(",")}
         sel = sel[sel.target_ches.isin(wanted)]
 
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else stage3_dir(args.dataset)
     out_dir.mkdir(parents=True, exist_ok=True)
     results_csv = out_dir / "tuning_results.csv"
     params_json = out_dir / "tuned_params.json"

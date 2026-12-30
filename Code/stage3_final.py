@@ -66,6 +66,16 @@ from stage3_tune import build_gbrt_tuned, build_ridge_tuned
 logger = logging.getLogger("stage3_final")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+
+def stage3_dir(dataset: str) -> Path:
+    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
+    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    tuned_params.json never mix datasets."""
+    base = PROJECT_DIR / "rm" / "stage3"
+    return base if dataset == "match_close" else base / dataset
+
+
 ENGINE_FEATURE = "manifestoberta"
 ENGINE_CHUNKING = "fixed"
 
@@ -273,16 +283,16 @@ def main() -> None:
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
                         default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
-    parser.add_argument("--tuned-params",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "tuned_params.json"))
-    parser.add_argument("--tuning-results",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "tuning_results.csv"))
+    parser.add_argument("--tuned-params", default=None,
+                        help="Default: <stage3 dir for dataset>/tuned_params.json")
+    parser.add_argument("--tuning-results", default=None,
+                        help="Default: <stage3 dir for dataset>/tuning_results.csv")
     parser.add_argument("--feature-dir",
                         default=str(PROJECT_DIR / "rm" / "embedding" / ENGINE_FEATURE))
-    parser.add_argument("--meta-csv",
-                        default=str(PROJECT_DIR / "source_data" / "match_close.csv"))
-    parser.add_argument("--out-dir",
-                        default=str(PROJECT_DIR / "rm" / "stage3"))
+    parser.add_argument("--meta-csv", default=None,
+                        help="Default: source_data/<dataset>.csv")
+    parser.add_argument("--out-dir", default=None,
+                        help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     parser.add_argument("--targets", default="all")
     parser.add_argument("--n-jobs", type=int, default=-1)
     parser.add_argument("--conformal-alpha", type=float, default=0.10)
@@ -291,6 +301,13 @@ def main() -> None:
 
     logging.basicConfig(level=args.log_level,
                         format="%(asctime)s %(levelname)s %(message)s")
+
+    if args.meta_csv is None:
+        args.meta_csv = str(PROJECT_DIR / "source_data" / f"{args.dataset}.csv")
+    if args.tuned_params is None:
+        args.tuned_params = str(stage3_dir(args.dataset) / "tuned_params.json")
+    if args.tuning_results is None:
+        args.tuning_results = str(stage3_dir(args.dataset) / "tuning_results.csv")
 
     sel = pd.read_csv(args.selection_csv).set_index("target_ches")
     tuned: Dict[str, Dict] = json.loads(Path(args.tuned_params).read_text())
@@ -308,7 +325,7 @@ def main() -> None:
             f"(e.g. {missing_params[:5]}). Run stage3_tune.py first.")
 
     base_dir = Path(args.feature_dir)
-    out_dir = Path(args.out_dir)
+    out_dir = Path(args.out_dir) if args.out_dir else stage3_dir(args.dataset)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # Feature matrices, one per pooling actually used.

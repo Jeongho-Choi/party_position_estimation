@@ -823,6 +823,7 @@ def main() -> None:
         country_maps = load_country_maps(project_dir)
 
     cv_config = CVConfig(n_splits=args.cv_splits, n_repeats=args.cv_repeats,
+                         random_state=args.random_state,
                          n_jobs=args.cv_n_jobs)
     logger.info("Models: %s", model_names)
     logger.info("Feature types: %s", feature_types)

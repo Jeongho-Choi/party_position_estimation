@@ -41,6 +41,14 @@ logger = logging.getLogger("cmp_combo")
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
+def stage3_dir(dataset: str) -> Path:
+    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
+    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    tuned_params.json never mix datasets."""
+    base = PROJECT_DIR / "rm" / "stage3"
+    return base if dataset == "match_close" else base / dataset
+
+
 def load_cmp(path: Path) -> pd.DataFrame:
     mp = pd.read_csv(path, low_memory=False)
     mp["doc_id"] = mp["party"].astype(int).astype(str) + "_" + \
@@ -82,7 +90,8 @@ def main() -> None:
     p.add_argument("--cmp-csv", default=str(PROJECT_DIR / "source_data"
                                             / "MPDataset_MPDS2025a.csv"))
     p.add_argument("--feature-root", default=str(gcv.FEATURE_ROOT))
-    p.add_argument("--out-dir", default=str(PROJECT_DIR / "rm" / "stage3"))
+    p.add_argument("--out-dir", default=None,
+                   help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     p.add_argument("--n-jobs", type=int, default=-1)
     p.add_argument("--log-level", default="INFO")
     a = p.parse_args()
@@ -97,7 +106,7 @@ def main() -> None:
 
     party_map = gcv.load_party_map(a.dataset)
     cmp = load_cmp(Path(a.cmp_csv))
-    out_dir = Path(a.out_dir)
+    out_dir = Path(a.out_dir) if a.out_dir else stage3_dir(a.dataset)
     out_dir.mkdir(parents=True, exist_ok=True)
     results = gcv.Appender(out_dir / "cmp_combo_results.csv",
                            ["module", "feature", "model", "pooling",
