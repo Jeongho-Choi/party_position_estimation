@@ -1387,3 +1387,21 @@ STAGE-3 DESIGN (to implement):
   `cmp_unmatched_fix_direct.xlsx`).
 - Argon: rsync `Code/`, then `bash Code/argon_job/migrate_layout_2026-12.sh`
   (same moves; removes old `code/` + `argon_job/`; safe to re-run).
+
+### 2026-12-30 (Claude, part 32) — shared modules (no output change)
+- `Code/static_common.py`: DIM, L2_NORMALIZE, MIN_TF, DEBUG_TFIDF + tokenize,
+  l2_normalize, filter_tokens_by_min_tf, build_tfidf_embeddings,
+  build_alc_tfidf_embeddings, save_embedding_csv — previously copied in the
+  6 static/ALC scripts (AST-identical copies; constants identical).
+- `Code/transformer_common.py`: CHUNK_SIZE, STRIDE, L2_NORMALIZE + l2_normalize,
+  chunk_text_fixed, get_quasi_sentences_for_doc, mean/cls pooling,
+  save_embedding_csv — previously copied in the 3 transformer scripts.
+  Model-specific code (loading, BATCH_SIZE, get_chunk_embeddings_both, main)
+  stays per script.
+- `stage3_dir()` moved to `Code/paths.py` (was copied in 5 Stage-3 scripts).
+- Checks: every moved function was AST-identical before moving; every
+  function left in a script is AST-identical to before; old vs new static
+  helpers give byte/array-identical outputs on test inputs (72 checks);
+  paper tables and selection.csv reproduce exactly.
+- Not done (needs end-to-end runs on Argon to verify): merging the per-script
+  main() loops, nb_paired_test (3 differing variants), the job env block.

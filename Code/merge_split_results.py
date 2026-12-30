@@ -13,12 +13,10 @@ Usage (on Argon, from the project root, after ALL split jobs finish):
     python Code/merge_split_results.py
 """
 
-from pathlib import Path
 
 import pandas as pd
 from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
-ROOT = Path(__file__).resolve().parent.parent
 SPLIT_DIR = RM / "prediction" / "split"
 OUT_DIR = RM / "prediction" / "models"
 

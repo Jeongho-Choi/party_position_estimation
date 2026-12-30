@@ -35,18 +35,9 @@ from pathlib import Path
 import pandas as pd
 
 import stage3_grouped_cv as gcv
-from paths import RAW, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from paths import RAW, RM, stage3_dir  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("cmp_combo")
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-
-
-def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
-    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
-    tuned_params.json never mix datasets."""
-    base = RM / "stage3"
-    return base if dataset == "match_close" else base / dataset
 
 
 def load_cmp(path: Path) -> pd.DataFrame:

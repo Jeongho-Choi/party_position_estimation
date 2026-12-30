@@ -28,14 +28,12 @@ Local script (no Argon needed): everything comes from the Stage-2 CSV.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats as scistats
 from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
 RESULTS_CSV = RM / "prediction" / "models" / "model_results_all.csv"
 OUT_DIR = RM / "stage3"
 

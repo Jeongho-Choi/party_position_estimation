@@ -22,8 +22,7 @@
 import sys
 sys.stdout.reconfigure(line_buffering=True)  # Flush stdout immediately
 
-from pathlib import Path
-from typing import Optional, List, Tuple
+from typing import List, Tuple
 
 import gc
 import os
@@ -34,11 +33,11 @@ import torch
 
 from transformers import AutoModel, AutoTokenizer
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from transformer_common import CHUNK_SIZE, L2_NORMALIZE, l2_normalize, chunk_text_fixed, get_quasi_sentences_for_doc, mean_pooling, cls_pooling, save_embedding_csv  # shared, see Code/transformer_common.py
 
 # ================================
 # PATH CONFIGURATION
 # ================================
-ROOT = Path(__file__).resolve().parent.parent
 MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
 QUASI_SENTENCES_CSV = PROCESSED / "quasi_sentences.csv"
 CHES_CSV = PROCESSED / "ches_combine.csv"
@@ -63,10 +62,7 @@ DIM = 1024  # XLM-RoBERTa large hidden dimension
 # ================================
 # HYPERPARAMETERS
 # ================================
-CHUNK_SIZE = 256      # Maximum tokens per chunk
-STRIDE = 128          # Overlap between chunks (50%)
 BATCH_SIZE = 32       # Batch size for BERT inference
-L2_NORMALIZE = True   # Normalize vectors to unit length
 CHUNKING_MODES = ["fixed"]  # Chunking strategies
 # TF-IDF pooling retired (type-level IDF weights do not fit token-level
 # contextual vectors; see CLAUDE.md section 4).
@@ -86,12 +82,6 @@ INCLUDE_UNLABELED_LANGS = os.environ.get("PPE_INCLUDE_UNLABELED_LANGS", "0") == 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-def l2_normalize(matrix: np.ndarray) -> np.ndarray:
-    """L2 normalize vectors to unit length."""
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-    return np.divide(matrix, norms, out=np.zeros_like(matrix), where=norms != 0)
-
-
 def load_model_and_tokenizer():
     """Load XLM-RoBERTa model and tokenizer."""
     print(f"[XLM-RoBERTa] Loading model: {MODEL_NAME}")
@@ -103,90 +93,6 @@ def load_model_and_tokenizer():
     model.eval()
 
     return model, tokenizer
-
-
-def chunk_text_fixed(text: str, tokenizer, chunk_size: int = CHUNK_SIZE, stride: int = STRIDE) -> List[str]:
-    """
-    Split text into overlapping chunks of fixed token size.
-
-    Args:
-        text: Input text
-        tokenizer: HuggingFace tokenizer
-        chunk_size: Maximum tokens per chunk
-        stride: Step size between chunks (overlap = chunk_size - stride)
-
-    Returns:
-        List of text chunks
-    """
-    # Tokenize without truncation to get all tokens
-    tokens = tokenizer.encode(text, add_special_tokens=False, truncation=False)
-
-    if len(tokens) <= chunk_size:
-        return [text]
-
-    chunks = []
-    for start in range(0, len(tokens), stride):
-        end = min(start + chunk_size, len(tokens))
-        chunk_tokens = tokens[start:end]
-        chunk_text = tokenizer.decode(chunk_tokens, skip_special_tokens=True)
-        chunks.append(chunk_text)
-
-        if end >= len(tokens):
-            break
-
-    return chunks
-
-
-def get_quasi_sentences_for_doc(manifesto_id: str, quasi_map: Optional[dict]) -> Optional[List[str]]:
-    """
-    Get quasi-sentences for a manifesto if available.
-
-    The quasi map only contains annotated documents (true quasi-sentences).
-    Documents without quasi-sentences will use fixed chunking as fallback.
-
-    Args:
-        manifesto_id: Manifesto identifier
-        quasi_map: dict manifesto_id -> list of quasi-sentence texts
-                   (prebuilt once; the old per-doc scan of the 2.2M-row
-                   DataFrame cost tens of minutes per GPU job)
-
-    Returns:
-        List of quasi-sentence texts, or None if not available
-    """
-    if not quasi_map:
-        return None
-    texts = quasi_map.get(manifesto_id)
-    return texts if texts else None
-
-
-def mean_pooling(hidden_states: torch.Tensor, attention_mask: torch.Tensor) -> torch.Tensor:
-    """
-    Mean pooling: average token embeddings weighted by attention mask.
-
-    Args:
-        hidden_states: BERT output (batch_size, seq_len, hidden_dim)
-        attention_mask: Attention mask (batch_size, seq_len)
-
-    Returns:
-        Pooled embeddings (batch_size, hidden_dim)
-    """
-    mask_expanded = attention_mask.unsqueeze(-1).expand(hidden_states.size()).float()
-    sum_embeddings = torch.sum(hidden_states * mask_expanded, dim=1)
-    sum_mask = torch.clamp(mask_expanded.sum(dim=1), min=1e-9)
-    return sum_embeddings / sum_mask
-
-
-def cls_pooling(hidden_states: torch.Tensor) -> torch.Tensor:
-    """
-    CLS pooling: use [CLS] token embedding only.
-
-    Args:
-        hidden_states: BERT output (batch_size, seq_len, hidden_dim)
-
-    Returns:
-        CLS embeddings (batch_size, hidden_dim)
-    """
-    return hidden_states[:, 0, :]
 
 
 def get_chunk_embeddings_both(
@@ -227,20 +133,6 @@ def get_chunk_embeddings_both(
         all_cls.append(cls_pooling(hidden_states).cpu().numpy())
 
     return np.vstack(all_mean), np.vstack(all_cls)
-
-
-def save_embedding_csv(out_prefix: Path, doc_ids: np.ndarray, y: np.ndarray, X: np.ndarray):
-    """Save embeddings and labels to CSV files."""
-    out_prefix.parent.mkdir(parents=True, exist_ok=True)
-
-    # Save features
-    x_df = pd.DataFrame(X, columns=[f"dim_{i}" for i in range(X.shape[1])])
-    x_df.insert(0, "doc_id", doc_ids)
-    x_df.to_csv(out_prefix.with_suffix(".x.csv"), index=False, encoding="utf-8")
-
-    # Save labels
-    y_df = pd.DataFrame({"doc_id": doc_ids, "ches_target": y})
-    y_df.to_csv(out_prefix.with_suffix(".y.csv"), index=False, encoding="utf-8")
 
 
 def main():

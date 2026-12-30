@@ -46,13 +46,11 @@ GPS question wording verified against the Feb-2020 codebook):
 """
 from __future__ import annotations
 
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from paths import RAW, PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
-ROOT = Path(__file__).resolve().parents[1]
 EXT_RAW = RAW / "external"
 OUT = PROCESSED / "benchmark_links.csv"
 

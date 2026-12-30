@@ -18,7 +18,6 @@
 #       train_data_{target}_{lang}_{method}.x.csv / .y.csv
 #       test_data_{target}_{lang}_{method}.x.csv / .y.csv
 
-from pathlib import Path
 from typing import Optional, Dict
 
 import gc
@@ -29,16 +28,14 @@ import certifi
 import numpy as np
 import pandas as pd
 
-from collections import Counter
-from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
+from sklearn.feature_extraction.text import CountVectorizer
 
-from icu import BreakIterator, Locale
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from static_common import DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
 
 # ================================
 # PATH CONFIGURATION
 # ================================
-ROOT = Path(__file__).resolve().parent.parent
 MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
 MATCH_AVG_CSV = PROCESSED / "match_avg.csv"
 CHES_CSV = PROCESSED / "ches_combine.csv"
@@ -63,35 +60,8 @@ ALIGNED_LANGS = {
 # ================================
 # HYPERPARAMETERS (identical to the other static embedding scripts)
 # ================================
-DIM = 300
-L2_NORMALIZE = True
-MIN_TF = 5
 SAMPLE_SIZE = None
 EMBED_METHODS = ("mean", "tfidf")
-DEBUG_TFIDF = True
-
-
-def tokenize(text: str, lang: str):
-    """ICU language-aware tokenization -> lowercase alphabetic tokens."""
-    if not lang:
-        raise RuntimeError("Missing language for tokenization.")
-    text = str(text).lower()
-    word_iter = BreakIterator.createWordInstance(Locale(lang))
-    word_iter.setText(text)
-    tokens = []
-    start = word_iter.first()
-    for end in word_iter:
-        raw_token = text[start:end]
-        cleaned = "".join(ch for ch in raw_token if ch.isalpha())
-        if cleaned:
-            tokens.append(cleaned)
-        start = end
-    return tokens
-
-
-def l2_normalize(matrix: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-    return np.divide(matrix, norms, out=matrix, where=norms != 0)
 
 
 def load_aligned_vectors(lang: str) -> Optional[Dict[str, np.ndarray]]:
@@ -172,83 +142,6 @@ def build_mean_embeddings(tokens_list, word_vectors: Dict[str, np.ndarray]):
     if L2_NORMALIZE:
         doc_vecs = l2_normalize(doc_vecs)
     return doc_vecs, coverage
-
-
-def filter_tokens_by_min_tf(tokens_list, min_tf: int, debug_label: str = ""):
-    """Drop tokens below the corpus-level MIN_TF (label-free, shared across targets)."""
-    if min_tf <= 1:
-        return tokens_list
-    counts = Counter()
-    for toks in tokens_list:
-        counts.update(toks)
-    keep = {tok for tok, cnt in counts.items() if cnt >= min_tf}
-    filtered = [[t for t in toks if t in keep] for toks in tokens_list]
-    if DEBUG_TFIDF:
-        empty_docs = sum(1 for toks in filtered if not toks)
-        label = f" {debug_label}" if debug_label else ""
-        print(
-            f"[min_tf]{label} vocab_before={len(counts)} vocab_after={len(keep)} "
-            f"docs={len(tokens_list)} empty_docs={empty_docs}"
-        )
-    return filtered
-
-
-def build_tfidf_embeddings(counts_all, word_matrix, train_mask, debug_label: str = ""):
-    """TF-IDF weighted mean of word vectors; train-only vocabulary and IDF."""
-    if (
-        counts_all is None
-        or word_matrix is None
-        or counts_all.shape[1] == 0
-        or word_matrix.shape[0] == 0
-    ):
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty vocabulary on all documents")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-
-    # Restrict to the train vocabulary: a term absent from every train document
-    # would otherwise receive the maximum smooth-IDF weight on test documents.
-    # Policy: fixed train vocabulary, test-only terms ignored.
-    train_df = np.asarray((counts_all[train_mask] > 0).sum(axis=0)).ravel()
-    keep = train_df > 0
-    if not keep.any():
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty train vocabulary")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-    counts_all = counts_all[:, keep]
-    word_matrix = word_matrix[keep]
-
-    transformer = TfidfTransformer()
-    try:
-        transformer.fit(counts_all[train_mask])  # IMPORTANT: fit only on training data!
-    except ValueError:
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty vocabulary on training data")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-
-    tfidf = transformer.transform(counts_all).astype(np.float32)
-    doc_vecs = tfidf @ word_matrix
-
-    weight_sum = np.asarray(tfidf.sum(axis=1)).reshape(-1)
-    zero_mask = weight_sum == 0
-    weight_sum[zero_mask] = 1.0
-    doc_vecs = doc_vecs / weight_sum[:, None]
-    doc_vecs[zero_mask] = 0.0
-
-    if L2_NORMALIZE:
-        doc_vecs = l2_normalize(doc_vecs)
-    return doc_vecs
-
-
-def save_embedding_csv(out_prefix: Path, doc_ids: np.ndarray, y: np.ndarray, X: np.ndarray):
-    out_prefix.parent.mkdir(parents=True, exist_ok=True)
-    x_df = pd.DataFrame(X, columns=[f"dim_{i}" for i in range(X.shape[1])])
-    x_df.insert(0, "doc_id", doc_ids)
-    x_df.to_csv(out_prefix.with_suffix(".x.csv"), index=False, encoding="utf-8")
-    y_df = pd.DataFrame({"doc_id": doc_ids, "ches_target": y})
-    y_df.to_csv(out_prefix.with_suffix(".y.csv"), index=False, encoding="utf-8")
 
 
 def main():

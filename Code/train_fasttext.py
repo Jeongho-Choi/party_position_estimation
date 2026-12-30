@@ -9,21 +9,19 @@ import gc # Garbage collection (manage memory)
 import numpy as np # Numerical operations (matrix or array)
 import pandas as pd # Dataframe manipulation (like tables)
 
-from collections import Counter # Counting word frequencies
 import fasttext
 import fasttext.util
-from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
+from sklearn.feature_extraction.text import CountVectorizer
 
-from icu import BreakIterator, Locale
 
 import ssl
 import certifi
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from static_common import DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
 
 ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
 
 #Directory paths
-ROOT = Path(__file__).resolve().parent.parent
 MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
 MATCH_AVG_CSV = PROCESSED / "match_avg.csv"
 CHES_CSV = PROCESSED / "ches_combine.csv" 
@@ -34,34 +32,8 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True) # Create output directory if it do
 MODEL_DIR.mkdir(parents=True, exist_ok=True) 
 
 # Embedding parameters
-DIM = 300   
-L2_NORMALIZE = True
-MIN_TF = 5
 SAMPLE_SIZE = None
 EMBED_METHODS = ("mean", "tfidf") #Document embedding methods to use
-DEBUG_TFIDF = True
-
-
-def tokenize(text: str, lang: str):
-    if not lang:
-        raise RuntimeError("Missing language for tokenization.")
-    text = str(text).lower()
-    word_iter = BreakIterator.createWordInstance(Locale(lang)) #Load ICU word tokenizer
-    word_iter.setText(text) # Set text for tokenization
-    tokens = [] # List to store tokens
-    start = word_iter.first()
-    for end in word_iter: # Iterate over word boundaries
-        raw_token = text[start:end]
-        cleaned = "".join(ch for ch in raw_token if ch.isalpha()) # Keep only alphabetic characters
-        if cleaned:
-            tokens.append(cleaned)
-        start = end # Move to the next word boundary
-    return tokens
-
-
-def l2_normalize(matrix: np.ndarray) -> np.ndarray: # Take matrix (type is np.ndarray) as an input and return np.ndarray as an output
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True) # Compute L2 norms (length) for each row
-    return np.divide(matrix, norms, out=matrix, where=norms != 0) # Normalize rows to unit length, avoiding division by zero
 
 
 def ensure_pretrained_model(lang: str) -> Optional[Path]: # Take lang as an input and return Path or None as an output
@@ -130,118 +102,6 @@ def build_mean_embeddings(tokens_list, model): # Creat a document-level embeddin
         doc_vecs = l2_normalize(doc_vecs)
 
     return doc_vecs
-
-
-def filter_tokens_by_min_tf(tokens_list, min_tf: int, debug_label: str = ""): # Filter tokens based on minimum term frequency
-    if min_tf <= 1:
-        return tokens_list
-    counts = Counter() # set up a counter to count token frequencies
-    for toks in tokens_list:
-        counts.update(toks)
-    keep = {tok for tok, cnt in counts.items() if cnt >= min_tf} # Tokens to keep (set)
-    filtered = [[t for t in toks if t in keep] for toks in tokens_list]
-    if DEBUG_TFIDF:
-        empty_docs = sum(1 for toks in filtered if not toks) # Count empty documents after filtering (to adjust min_tf if needed)
-        label = f" {debug_label}" if debug_label else ""
-        print(
-            f"[min_tf]{label} vocab_before={len(counts)} vocab_after={len(keep)} "
-            f"docs={len(tokens_list)} empty_docs={empty_docs}"
-        )
-    return filtered
-
-
-def build_tfidf_embeddings(counts_all, word_matrix, train_mask, debug_label: str = ""): #Take dfm, fastText word matrix, train mask, and debug label as inputs
-    '''
-    Build document embeddings using TF-IDF weighted word vectors.
-    
-    This function applies TF-IDF weighting to word vectors and performs two-stage 
-    normalization to create document-level embeddings suitable for comparison.
-    
-    Args:
-        counts_all: Sparse matrix of word counts for all documents (from CountVectorizer)
-                   Shape: (num_documents, vocabulary_size)
-        word_matrix: FastText vectors for each word in vocabulary
-                    Shape: (vocabulary_size, 300)
-        train_mask: Boolean array indicating which documents are training data
-                   Shape: (num_documents,)
-        debug_label: Optional label for debug messages (default: "")
-    
-    Returns:
-        Document vectors with TF-IDF weighting and L2 normalization
-        Shape: (num_documents, 300)
-        Returns zero vectors if vocabulary is empty
-    
-    Process:
-        1. Validate inputs (check for empty vocabulary)
-        2. Fit TfidfTransformer on training data only (prevents data leakage)
-        3. Transform all documents to TF-IDF weights
-        4. Matrix multiplication: tfidf @ word_matrix to get weighted embeddings
-        5. First normalization: divide by TF-IDF weight sum (adjusts for different 
-           numbers of important words per document)
-        6. Second normalization: L2 normalize to unit length (ensures fair comparison 
-           via cosine similarity = dot product)
-    
-    Two-stage normalization rationale:
-        - Stage 1: Adjusts for varying TF-IDF magnitudes across documents
-        - Stage 2: Standardizes vector lengths to 1.0 for efficient similarity computation
-        - Both stages are necessary: stage 1 preserves TF-IDF semantics while adjusting 
-          scale, stage 2 enables cosine similarity via simple dot product
-    '''
-    if (
-        counts_all is None
-        or word_matrix is None
-        or counts_all.shape[1] == 0 # is vocabulary empty?
-        or word_matrix.shape[0] == 0 # is word vector empty?
-    ):
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty vocabulary on all documents")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-
-    # Restrict to the train vocabulary: a term absent from every train document
-    # would otherwise receive the maximum smooth-IDF weight on test documents.
-    # Policy: fixed train vocabulary, test-only terms ignored.
-    train_df = np.asarray((counts_all[train_mask] > 0).sum(axis=0)).ravel()
-    keep = train_df > 0
-    if not keep.any():
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty train vocabulary")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-    counts_all = counts_all[:, keep]
-    word_matrix = word_matrix[keep]
-
-    transformer = TfidfTransformer()
-    try:
-        transformer.fit(counts_all[train_mask]) #fit only on training data
-    except ValueError:
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[tfidf]{label} empty vocabulary on training data")
-        return np.zeros((len(train_mask), DIM), dtype=np.float32)
-
-    tfidf = transformer.transform(counts_all).astype(np.float32) # Transform all data to TF-IDF representation
-    doc_vecs = tfidf @ word_matrix # Matrix multiplication (tfidf and embedding vector) to get document vectors
-
-    weight_sum = np.asarray(tfidf.sum(axis=1)).reshape(-1) # Sum of TF-IDF weights each document for normalization
-    zero_mask = weight_sum == 0 # Identify documents with zero total weight
-    weight_sum[zero_mask] = 1.0 # Prevent division by zero
-    doc_vecs = doc_vecs / weight_sum[:, None] # Normalize document vectors by total weight
-    doc_vecs[zero_mask] = 0.0 # Return vectors of zero-weight documents to zero
-
-    if L2_NORMALIZE:
-        doc_vecs = l2_normalize(doc_vecs)
-
-    return doc_vecs
-
-
-def save_embedding_csv(out_prefix: Path, doc_ids: np.ndarray, y: np.ndarray, X: np.ndarray):
-    out_prefix.parent.mkdir(parents=True, exist_ok=True)
-    x_df = pd.DataFrame(X, columns=[f"dim_{i}" for i in range(X.shape[1])])
-    x_df.insert(0, "doc_id", doc_ids)
-    y_df = pd.DataFrame({"doc_id": doc_ids, "ches_target": y})
-    x_df.to_csv(out_prefix.with_suffix(".x.csv"), index=False, encoding="utf-8")
-    y_df.to_csv(out_prefix.with_suffix(".y.csv"), index=False, encoding="utf-8")
 
 
 def main():

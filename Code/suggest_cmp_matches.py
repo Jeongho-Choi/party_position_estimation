@@ -34,13 +34,11 @@ from __future__ import annotations
 
 import difflib
 import re
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from paths import RAW, PROCESSED  # Data/Raw, Data/Processed, Data/Processed/rm
 
-ROOT = Path(__file__).resolve().parent.parent
 SOURCE = PROCESSED
 
 TOP_N = 3          # candidates kept per (party, year)

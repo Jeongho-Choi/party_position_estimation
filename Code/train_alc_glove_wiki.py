@@ -14,16 +14,14 @@ import pandas as pd  # Data manipulation
 import shutil  # For moving downloaded files
 import tempfile  # For temporary download directory
 
-from collections import Counter  # For counting word frequencies
-from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer  # For TF-IDF
 
-from icu import BreakIterator, Locale  # For language-aware tokenization
 
 import ssl
 import certifi
 import gdown
 import pyreadr  # For reading R .rds transformation matrices
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from static_common import DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_alc_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
 
 # SSL configuration for downloading models (fixes Mac SSL errors)
 ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
@@ -31,7 +29,6 @@ ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=ce
 # ================================
 # PATH CONFIGURATION
 # ================================
-ROOT = Path(__file__).resolve().parent.parent  # Project root directory
 MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"  # Manifesto data (version 1)
 MATCH_AVG_CSV = PROCESSED / "match_avg.csv"  # Manifesto data (version 2)
 CHES_CSV = PROCESSED / "ches_combine.csv"  # CHES political position scores
@@ -121,54 +118,9 @@ ALC_FOLDER_IDS = {
 # ================================
 # HYPERPARAMETERS
 # ================================
-DIM = 300   # GloVe vector dimensions (fixed by pretrained vectors)
-L2_NORMALIZE = True  # Normalize vectors to unit length for fair comparison
-MIN_TF = 5  # Minimum term frequency - remove words appearing less than 5 times
 SAMPLE_SIZE = None  # If set to int, use only that many documents (for testing)
 EMBED_METHODS = ("mean", "tfidf")  # Embedding methods to generate
-DEBUG_TFIDF = True  # Print debug information during TF-IDF processing
 CONTEXT_WINDOW = 5  # ALC context window size: +-5 words around target word
-
-
-def tokenize(text: str, lang: str):
-    """
-    Tokenize text using ICU BreakIterator for language-aware word segmentation.
-
-    Args:
-        text: Input text to tokenize
-        lang: Language code (e.g., "en", "de", "fr")
-
-    Returns:
-        List of lowercase alphabetic tokens
-    """
-    if not lang:
-        raise RuntimeError("Missing language for tokenization.")
-    text = str(text).lower()
-    word_iter = BreakIterator.createWordInstance(Locale(lang))
-    word_iter.setText(text)
-    tokens = []
-    start = word_iter.first()
-    for end in word_iter:
-        raw_token = text[start:end]
-        cleaned = "".join(ch for ch in raw_token if ch.isalpha())
-        if cleaned:
-            tokens.append(cleaned)
-        start = end
-    return tokens
-
-
-def l2_normalize(matrix: np.ndarray) -> np.ndarray:
-    """
-    L2 normalize vectors to unit length (Euclidean norm = 1).
-
-    Args:
-        matrix: Array of vectors to normalize (shape: num_docs x dimensions)
-
-    Returns:
-        L2-normalized matrix where each row has Euclidean norm = 1
-    """
-    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
-    return np.divide(matrix, norms, out=matrix, where=norms != 0)
 
 
 def load_glove_vectors(lang: str) -> Optional[Dict[str, np.ndarray]]:
@@ -323,38 +275,6 @@ def load_transform_matrix(lang: str) -> Optional[np.ndarray]:
         return None
 
 
-def filter_tokens_by_min_tf(tokens_list, min_tf: int, debug_label: str = ""):
-    """
-    Filter out rare words based on term frequency across all documents.
-
-    Args:
-        tokens_list: List of token lists, one per document
-        min_tf: Minimum frequency threshold
-        debug_label: Optional label for debug output
-
-    Returns:
-        Filtered token lists with rare words removed
-    """
-    if min_tf <= 1:
-        return tokens_list
-
-    counts = Counter()
-    for toks in tokens_list:
-        counts.update(toks)
-
-    keep = {tok for tok, cnt in counts.items() if cnt >= min_tf}
-    filtered = [[t for t in toks if t in keep] for toks in tokens_list]
-
-    if DEBUG_TFIDF:
-        empty_docs = sum(1 for toks in filtered if not toks)
-        label = f" {debug_label}" if debug_label else ""
-        print(
-            f"[min_tf]{label} vocab_before={len(counts)} vocab_after={len(keep)} "
-            f"docs={len(tokens_list)} empty_docs={empty_docs}"
-        )
-    return filtered
-
-
 def build_alc_embeddings(tokens_list, word_vectors: Dict[str, np.ndarray], transform_matrix):
     """
     Compute ALC (A La Carte) context-specific word vectors for all documents.
@@ -479,124 +399,6 @@ def build_alc_embeddings(tokens_list, word_vectors: Dict[str, np.ndarray], trans
 
     coverage = (total_context_count - oov_context_count) / total_context_count if total_context_count > 0 else 0.0
     return doc_mean_vecs, per_doc_type_vecs, coverage
-
-
-def build_alc_tfidf_embeddings(
-    tokens_list, per_doc_type_vecs, train_mask, debug_label: str = ""
-):
-    """
-    Build TF-IDF weighted document embeddings using ALC word vectors.
-
-    Unlike standard TF-IDF where each word has ONE vector across all docs,
-    ALC gives each word a different vector in each document (averaged across
-    occurrences of that word type within that document).
-
-    Process:
-    1. Build count matrix and fit TfidfTransformer on training data
-    2. For each document, compute: sum of (tfidf_weight * alc_type_vec)
-    3. Normalize by TF-IDF weight sum, then L2 normalize
-
-    Args:
-        tokens_list: List of token lists per document
-        per_doc_type_vecs: Per-document dict of {word: avg_alc_vec}
-        train_mask: Boolean mask for training documents
-        debug_label: Optional label for debug output
-
-    Returns:
-        np.ndarray of shape (num_docs, 300)
-    """
-    n_docs = len(tokens_list)
-
-    vectorizer = CountVectorizer(
-        tokenizer=lambda x: x,
-        preprocessor=lambda x: x,
-        token_pattern=None,
-        lowercase=False,
-    )
-    try:
-        counts_all = vectorizer.fit_transform(tokens_list)
-        terms = vectorizer.get_feature_names_out()
-    except ValueError:
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[alc_tfidf]{label} empty vocabulary on all documents")
-        return np.zeros((n_docs, DIM), dtype=np.float32)
-
-    if counts_all.shape[1] == 0:
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[alc_tfidf]{label} empty vocabulary on all documents")
-        return np.zeros((n_docs, DIM), dtype=np.float32)
-
-    # Restrict to the train vocabulary: a term absent from every train document
-    # would otherwise receive the maximum smooth-IDF weight on test documents.
-    # Policy: fixed train vocabulary, test-only terms ignored.
-    train_df = np.asarray((counts_all[train_mask] > 0).sum(axis=0)).ravel()
-    keep = train_df > 0
-    if not keep.any():
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[alc_tfidf]{label} empty train vocabulary")
-        return np.zeros((n_docs, DIM), dtype=np.float32)
-    counts_all = counts_all[:, keep]
-    terms = terms[keep]
-
-    transformer = TfidfTransformer()
-    try:
-        transformer.fit(counts_all[train_mask])
-    except ValueError:
-        if DEBUG_TFIDF:
-            label = f" {debug_label}" if debug_label else ""
-            print(f"[alc_tfidf]{label} empty vocabulary on training data")
-        return np.zeros((n_docs, DIM), dtype=np.float32)
-
-    tfidf = transformer.transform(counts_all)
-
-    doc_vecs = np.zeros((n_docs, DIM), dtype=np.float32)
-
-    for doc_idx in range(n_docs):
-        type_vecs = per_doc_type_vecs[doc_idx]
-        if not type_vecs:
-            continue
-
-        row = tfidf.getrow(doc_idx)
-        indices = row.indices
-        values = row.data
-
-        weighted_sum = np.zeros(DIM, dtype=np.float64)
-        weight_total = 0.0
-
-        for col_idx, tfidf_weight in zip(indices, values):
-            term = terms[col_idx]
-            if term in type_vecs:
-                weighted_sum += tfidf_weight * type_vecs[term].astype(np.float64)
-                weight_total += tfidf_weight
-
-        if weight_total > 0:
-            doc_vecs[doc_idx] = (weighted_sum / weight_total).astype(np.float32)
-
-    if L2_NORMALIZE:
-        doc_vecs = l2_normalize(doc_vecs)
-
-    return doc_vecs
-
-
-def save_embedding_csv(out_prefix: Path, doc_ids: np.ndarray, y: np.ndarray, X: np.ndarray):
-    """
-    Save embeddings and labels to CSV files.
-
-    Creates two files:
-        - {prefix}.x.csv: document IDs and embedding features (dim_0, ..., dim_299)
-        - {prefix}.y.csv: document IDs and CHES target scores
-    """
-    out_prefix.parent.mkdir(parents=True, exist_ok=True)
-
-    x_df = pd.DataFrame(X, columns=[f"dim_{i}" for i in range(X.shape[1])])
-    x_df.insert(0, "doc_id", doc_ids)
-    x_df.to_csv(out_prefix.with_suffix(".x.csv"), index=False, encoding="utf-8")
-
-    y_df = pd.DataFrame({"doc_id": doc_ids, "ches_target": y})
-    y_df.to_csv(out_prefix.with_suffix(".y.csv"), index=False, encoding="utf-8")
 
 
 def main():

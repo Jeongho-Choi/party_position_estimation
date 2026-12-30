@@ -62,19 +62,10 @@ from sklearn.preprocessing import StandardScaler
 # mis-estimates the procedure's error (caught in the synthetic smoke test:
 # gbrt OOF RMSE 2x its nested-CV estimate). Reuse the tuning constructs.
 from stage3_tune import build_gbrt_tuned, build_ridge_tuned
-from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
+from paths import PROCESSED, RM, stage3_dir  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("stage3_final")
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-
-
-def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
-    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
-    tuned_params.json never mix datasets."""
-    base = RM / "stage3"
-    return base if dataset == "match_close" else base / dataset
 
 
 ENGINE_FEATURE = "manifestoberta"
