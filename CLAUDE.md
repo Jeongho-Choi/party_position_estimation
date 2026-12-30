@@ -1438,3 +1438,8 @@ STAGE-3 DESIGN (to implement):
 - validation/grouped_contrasts_bh.csv: BH across targets (MB vs XLM-R 48->44,
   MB vs XNLI 43->36, XNLI vs XLM-R 15->0).
 - Summary: Manuscript/LOCAL_ANALYSES_2026-12-30.md.
+- (part 34, cont.) `Code/stage3_reliability_ceiling.py` + CHES expert-level
+  files (2014/2019/2024) in Data/Raw/ches/expert_level/ (downloaded
+  2026-12-30 from chesdata.eu GitHub releases) -> validation/reliability_ceiling.csv.
+  Flagship R2 ceiling 0.96-0.98, RMSE floor 0.31-0.51; one expert's typical
+  deviation 0.93-1.50 (lrgen 1.16 vs MB+parfam RMSE 1.05).

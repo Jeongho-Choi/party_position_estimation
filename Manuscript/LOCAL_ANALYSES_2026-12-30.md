@@ -93,3 +93,29 @@ Generic (XNLI) fine-tuning gains survive no correction; ALC gains none.
 - Reliability ceiling: local CHES files hold party means (2014/2019 add
   expert SDs for 3–4 items; 2017 adds expert counts) but not both for the
   same wave. Needs the public expert-level files (2014, 2019, 2024).
+
+## 6. Expert-disagreement ceiling (B6) — `stage3_reliability_ceiling.py`
+
+Public CHES expert-level files (2014, 2019, 2024; Data/Raw/ches/expert_level/).
+Reconstructed party means match the published means (median r 0.999; flagship
+axes ≥ 0.97; 2024 items 0.95–0.98, probably a version difference between the
+stacked expert file and the means file; 2014 eu_benefit 0.82, label mapping
+unreliable, ignore).
+
+| (average of 3 waves) | lrgen | lrecon | galtan | eu_position | immigrate |
+|---|---|---|---|---|---|
+| SD of party means | 2.37 | 2.12 | 2.69 | 1.76 | 2.52 |
+| one expert's typical deviation from the party mean | 1.16 | 1.36 | 1.50 | 0.93 | 1.49 |
+| RMSE floor of a perfect model (noise in the expert mean) | 0.35 | 0.43 | 0.47 | 0.31 | 0.51 |
+| R² ceiling | 0.98 | 0.96 | 0.97 | 0.97 | 0.96 |
+| ManifestoBERTa RMSE / R² | 1.29 / 0.66 | 1.28 / 0.64 | 1.66 / 0.56 | 1.14 / 0.53 | 1.56 / 0.57 |
+| MB + parfam RMSE / R² | 1.05 / 0.77 | 1.15 / 0.71 | 1.40 / 0.69 | 1.02 / 0.63 | 1.42 / 0.64 |
+
+- The draft's assumed ceiling (~0.97) is confirmed for the flagship axes;
+  median over the 57 targets with expert-level data: R² ceiling 0.88, RMSE
+  floor 0.64 (salience/dissent/blur items are much noisier).
+- The model is far above the noise floor (1.05 vs 0.35 on lrgen): most of its
+  error is not expert noise. Room for improvement is real.
+- Intuitive anchor: MB + parfam misses the expert consensus by about as much
+  as a single expert typically deviates from it (lrgen 1.05 vs 1.16; galtan
+  1.40 vs 1.50; immigration 1.42 vs 1.49).
