@@ -5,7 +5,7 @@
 # (lasso/elasticnet use nested CV and alone need hundreds of hours), and
 # predict_models.py writes its CSVs only at the END — hitting the wall loses
 # everything. The grid is embarrassingly parallel, so each cell becomes its
-# own job with its own OUT_DIR; merge with code/merge_split_results.py after
+# own job with its own OUT_DIR; merge with Code/merge_split_results.py after
 # all jobs finish.
 #
 # Usage (on Argon, from the project root):
@@ -34,4 +34,4 @@ done
 
 echo ""
 echo "Submitted: 1 + 14x4 = 57 jobs. Monitor with: qstat -u \$USER | wc -l"
-echo "After ALL finish: python code/merge_split_results.py"
+echo "After ALL finish: python Code/merge_split_results.py"

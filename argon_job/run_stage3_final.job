@@ -45,7 +45,7 @@ echo "N_JOBS=${N_JOBS}"
 echo "CONFORMAL_ALPHA=${CONFORMAL_ALPHA}"
 echo "======================================"
 
-python code/stage3_final.py \
+python Code/stage3_final.py \
   --targets "${TARGETS}" \
   --dataset "${DATASET}" \
   --n-jobs "${N_JOBS}" \

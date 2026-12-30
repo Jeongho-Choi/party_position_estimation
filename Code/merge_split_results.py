@@ -10,7 +10,7 @@ A duplicate-cell guard stops the merge if two parts ever overlap (e.g. a job
 was accidentally submitted twice with different OUT_DIRs).
 
 Usage (on Argon, from the project root, after ALL split jobs finish):
-    python code/merge_split_results.py
+    python Code/merge_split_results.py
 """
 
 from pathlib import Path

@@ -28,7 +28,7 @@ re-run inside every fit, as in stage3_final.py):
     overall and per group. Skipped with a warning if the file is absent.
 
 Run on Argon ((a)/(b) need the feature tree; (c) only needs the exports):
-  python code/stage3_validate.py --modules loco,temporal,external
+  python Code/stage3_validate.py --modules loco,temporal,external
 
 Outputs under rm/stage3/validation/:
   loco_results.csv, loco_summary.csv, temporal_results.csv,

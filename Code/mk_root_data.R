@@ -245,15 +245,15 @@ parse_optional_numeric <- function(x, label) {
   # Create two variants: (1) closest-in-time CHES evaluations and (2) averaged CHES evaluations.
   
   # Load CHES expert survey (party-level ideological scores across multiple waves)
-  # Built by code/mk_ches_stack.R: 1999-2024 trend file + ROW-LEVEL wave
+  # Built by Code/mk_ches_stack.R: 1999-2024 trend file + ROW-LEVEL wave
   # supplement (every (party, wave) evaluation missing from the trend — the
   # dropped countries TR/NO/CH/IS, dropped parties, and the 2017 flash wave).
   # Re-run mk_ches_stack.R first if CHES files change.
   ches_combine <- readRDS(here("source_data", "ches_stack.rds"))
 
   # Load master party linking table (maps CHES ↔ CMP ↔ ParlGov ↔ Partyfacts IDs)
-  # from the PROJECT copy. Source of truth: Data_set/code/party_link.R →
-  # Data_set/output/master_party_link.rds; to refresh, copy that file into
+  # from the PROJECT copy. Source of truth: Common_data/code/party_link.R →
+  # Common_data/output/master_party_link.rds; to refresh, copy that file into
   # source_data/ (verified identical on 2026-07-12). Keeping the read inside
   # the project makes the pipeline portable.
   link <- readRDS(here("source_data", "master_party_link.rds"))
@@ -320,7 +320,7 @@ parse_optional_numeric <- function(x, label) {
     ungroup()
 
   # --- CMP coverage supplement (manually verified, optional) -----------------
-  # Mirrors the ESS-side workflow (Data_set/code/ESS + ches_umatched_fix_*).
+  # Mirrors the ESS-side workflow (Common_data/code/ESS + ches_umatched_fix_*).
   # APPROVAL WORKFLOW for cmp_match_suggestions.csv candidates: add one row per
   # verified link to source_data/cmp_unmatched_fix_direct.xlsx (or .csv) and
   # re-run this script. Columns:
@@ -342,7 +342,7 @@ parse_optional_numeric <- function(x, label) {
   # MDP/SI->2013) that are fundamentally unmatchable and must stay unmatched.
   # Rows with connected_cmp_id = NA stay unlinked on purpose.
   # Candidates for review are exported below to cmp_unmatched_ches_parties.csv;
-  # ranked name-match suggestions come from code/suggest_cmp_matches.py.
+  # ranked name-match suggestions come from Code/suggest_cmp_matches.py.
   cmp_fix_xlsx <- here("source_data", "cmp_unmatched_fix_direct.xlsx")
   cmp_fix_csv  <- here("source_data", "cmp_unmatched_fix_direct.csv")
   if (file.exists(cmp_fix_xlsx) && file.exists(cmp_fix_csv)) {

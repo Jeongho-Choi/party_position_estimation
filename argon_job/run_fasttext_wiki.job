@@ -23,4 +23,4 @@ mkdir -p logs
 
 conda activate party_pos
 
-python code/train_fasttext_wiki.py
+python Code/train_fasttext_wiki.py

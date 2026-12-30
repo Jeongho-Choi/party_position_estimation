@@ -61,7 +61,7 @@ echo "GROUP_MODES=${GROUP_MODES}"
 echo "CV_N_JOBS=${CV_N_JOBS}"
 echo "======================================="
 
-python code/predict_models.py \
+python Code/predict_models.py \
   --models "${MODELS}" \
   --feature-type "${FEATURE_TYPE}" \
   --min-train-samples "${MIN_TRAIN}" \

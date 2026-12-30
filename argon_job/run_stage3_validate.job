@@ -46,7 +46,7 @@ echo "DATASET=${DATASET}"
 echo "N_JOBS=${N_JOBS}"
 echo "========================================="
 
-python code/stage3_validate.py \
+python Code/stage3_validate.py \
   --modules "${MODULES}" \
   --targets "${TARGETS}" \
   --dataset "${DATASET}" \

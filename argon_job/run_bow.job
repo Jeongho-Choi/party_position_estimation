@@ -24,4 +24,4 @@ mkdir -p logs
 
 conda activate party_pos
 
-python code/bow_representation.py
+python Code/bow_representation.py

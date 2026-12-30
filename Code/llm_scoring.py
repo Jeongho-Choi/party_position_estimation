@@ -15,7 +15,7 @@ Design rules (advisor review 2026-12-06):
   ManifestoBERTa on Argon so the pipeline's drop is measured on the identical
   sample. An LLM-only drop is not interpretable (obscure parties are harder
   for everyone).
-- Prompts live in code/llm_prompts/*.txt — plain text, meant to be read line
+- Prompts live in Code/llm_prompts/*.txt — plain text, meant to be read line
   by line by the author. This script only fills {placeholders}.
 
 Modes:
@@ -49,7 +49,7 @@ import pandas as pd
 logger = logging.getLogger("llm_scoring")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-PROMPT_DIR = PROJECT_DIR / "code" / "llm_prompts"
+PROMPT_DIR = PROJECT_DIR / "Code" / "llm_prompts"
 OUT_DIR = PROJECT_DIR / "rm" / "llm"
 
 TARGETS = json.loads((PROMPT_DIR / "targets.json").read_text())

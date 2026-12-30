@@ -71,7 +71,7 @@ V-Party via the PartyFacts crosswalk (code/build_benchmark_links.py;
 OOF-corrected correlations in rm/stage3/validation/
 external_correlations_oof.csv).
 Citations are plain-text author-year for now; references.bib does not
-exist yet — build it from paper/lit/ before switching to @citekeys.
+exist yet — build it from Manuscript/lit/ before switching to @citekeys.
 -->
 
 # Introduction

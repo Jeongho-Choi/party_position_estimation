@@ -35,4 +35,4 @@ echo "=== GPU Information ==="
 nvidia-smi
 echo "======================="
 
-python code/train_xlm_roberta_xnli.py
+python Code/train_xlm_roberta_xnli.py

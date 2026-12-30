@@ -54,7 +54,7 @@ echo "N_PERMS=${N_PERMS} N_JOBS=${N_JOBS}"
 echo "OOF_FEATURE=${OOF_FEATURE} OOF_TARGETS=${OOF_TARGETS}"
 echo "===================================="
 
-python code/stage3_grouped_cv.py \
+python Code/stage3_grouped_cv.py \
   --modules "${MODULES}" \
   --targets "${TARGETS}" \
   --dataset "${DATASET}" \

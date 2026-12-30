@@ -92,7 +92,7 @@ if (length(unlisted) > 0) {
 }
 
 # CHES numeric country code -> standard English country name
-# (same map as Data_set/code/party_link.R)
+# (same map as Common_data/code/party_link.R)
 ches_country_map <- c(
   "1" = "Belgium",        "2" = "Denmark",     "3" = "Germany",
   "4" = "Greece",         "5" = "Spain",       "6" = "France",

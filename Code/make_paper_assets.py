@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate the paper's tables (markdown fragments) and figures (PDF)
-into paper/assets/, from the merged Stage-2 grid and the Stage-3 outputs.
+into Manuscript/assets/, from the merged Stage-2 grid and the Stage-3 outputs.
 
-Outputs (all regenerable; included from paper/draft_v1.qmd):
+Outputs (all regenerable; included from Manuscript/draft_v1.qmd):
   tbl_grid.md       mean skill by representation x training unit (ridge)
   tbl_flagship.md   flagship per-target results (verified numbers)
   tbl_all73.md      Appendix B: all 73 targets on the final engine
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "paper" / "assets"
+ASSETS = ROOT / "Manuscript" / "assets"
 ASSETS.mkdir(parents=True, exist_ok=True)
 
 PAPER_NAME = {
@@ -157,7 +157,7 @@ fig.savefig(ASSETS / "fig_paired.pdf", bbox_inches="tight")
 plt.close(fig)
 print("wrote fig_paired.pdf")
 
-# ---- Table 3: flagship (plain-CV numbers verified in paper/numbers_stage2.md;
+# ---- Table 3: flagship (plain-CV numbers verified in Manuscript/numbers_stage2.md;
 # grouped-CV numbers merged from rm/stage3/grouped_cv_results.csv) ----------
 FLAG = [  # label, code, ridge R2 (plain), ridge RMSE (plain), dummy RMSE, n
     ("General left–right (lrgen)", "lrgen", .726, 1.173, 2.252, 924),

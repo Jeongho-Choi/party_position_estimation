@@ -121,7 +121,7 @@ def main() -> None:
     # Fuller party names per CHES id from the Party Facts crosswalk
     link = pd.read_csv(
         "/Users/jeonghochoi/Library/CloudStorage/Dropbox/Research_Project/"
-        "Data_set/output/master_party_link.csv",
+        "Common_data/output/master_party_link.csv",
         usecols=["id_ches", "name", "name_english", "name_short"],
         dtype=str,
     ).dropna(subset=["id_ches"])

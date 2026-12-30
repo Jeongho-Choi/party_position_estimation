@@ -42,4 +42,4 @@ echo "======================="
 export PPE_INCLUDE_UNLABELED_LANGS=${PPE_INCLUDE_UNLABELED_LANGS:-0}
 echo "PPE_INCLUDE_UNLABELED_LANGS=${PPE_INCLUDE_UNLABELED_LANGS}"
 
-python code/train_manifestoberta.py
+python Code/train_manifestoberta.py

@@ -19,7 +19,7 @@ Core objective:
 ## 2) Current Ground Truth (What Is Active Now)
 
 ### Stage-2 modeling script (the comparison)
-- Active script: `code/predict_models.py`
+- Active script: `Code/predict_models.py`
 - Purpose: comparison/evaluation only (no final prediction export)
 
 ### Stage-2 default settings
@@ -42,21 +42,21 @@ Core objective:
 ## 3) End-to-End Workflow
 
 1. Stage 0 — data prep (R)
-   - `code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
-   - `code/mk_root_data.R`
-   - `code/mk_quasi_sentences.R`
+   - `Code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
+   - `Code/mk_root_data.R`
+   - `Code/mk_quasi_sentences.R`
 2. Stage 1 — feature generation (Python; each script writes to `rm/`)
-   - `code/bow_representation.py`
-   - `code/train_fasttext.py`
-   - `code/train_fasttext_wiki.py`
-   - `code/train_glove_wiki.py`
-   - `code/train_aligned_fasttext.py`
-   - `code/train_alc_fasttext_wiki.py`
-   - `code/train_alc_glove_wiki.py`
-   - `code/train_xlm_roberta.py`
-   - `code/train_manifestoberta.py`
+   - `Code/bow_representation.py`
+   - `Code/train_fasttext.py`
+   - `Code/train_fasttext_wiki.py`
+   - `Code/train_glove_wiki.py`
+   - `Code/train_aligned_fasttext.py`
+   - `Code/train_alc_fasttext_wiki.py`
+   - `Code/train_alc_glove_wiki.py`
+   - `Code/train_xlm_roberta.py`
+   - `Code/train_manifestoberta.py`
 3. Stage-2 model comparison
-   - `code/predict_models.py`
+   - `Code/predict_models.py`
 4. Stage 3 (separate)
    - Tune and export final predictions only for selected top combinations
    - Appendix candidate: end-to-end transformer fine-tuning
@@ -104,7 +104,7 @@ CANDIDATE only, not part of the main pipeline (decision 2026-07-11): the main
 design is always representation -> task-2 model.
 
 ### BoW (count / relfreq / tfidf)
-- Script: `code/bow_representation.py`
+- Script: `Code/bow_representation.py`
 - Input: tokenized manifesto text
 - Methods (a cumulative ladder):
   - `count`: raw frequencies
@@ -124,7 +124,7 @@ design is always representation -> task-2 model.
   - Sensitive to lexical mismatch
 
 ### FastText (pre-trained)
-- Script: `code/train_fasttext.py`
+- Script: `Code/train_fasttext.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -134,7 +134,7 @@ design is always representation -> task-2 model.
   - Less interpretable than BoW
 
 ### Wiki FastText
-- Script: `code/train_fasttext_wiki.py`
+- Script: `Code/train_fasttext_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -143,7 +143,7 @@ design is always representation -> task-2 model.
   - Domain mismatch can still exist
 
 ### Wiki GloVe
-- Script: `code/train_glove_wiki.py`
+- Script: `Code/train_glove_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -152,7 +152,7 @@ design is always representation -> task-2 model.
   - More OOV sensitivity than FastText
 
 ### Aligned fastText (RCSLS)
-- Script: `code/train_aligned_fasttext.py`
+- Script: `Code/train_aligned_fasttext.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300; 44 languages (32 usable here; is/mt/ga/lb/gl/hy/ka/sr not covered)
 - Why keep:
@@ -168,8 +168,8 @@ design is always representation -> task-2 model.
 
 ### ALC FastText / ALC GloVe
 - Scripts:
-  - `code/train_alc_fasttext_wiki.py`
-  - `code/train_alc_glove_wiki.py`
+  - `Code/train_alc_fasttext_wiki.py`
+  - `Code/train_alc_glove_wiki.py`
 - Methods: `mean`, `tfidf`
 - Dim: 300
 - Why keep:
@@ -180,7 +180,7 @@ design is always representation -> task-2 model.
   - Language availability constraints
 
 ### XLM-RoBERTa
-- Script: `code/train_xlm_roberta.py`
+- Script: `Code/train_xlm_roberta.py`
 - Model: `FacebookAI/xlm-roberta-large` (switched from base 2026-07-11:
   ManifestoBERTa was fine-tuned FROM this checkpoint, so freezing the same
   model isolates the pure CMP fine-tuning effect)
@@ -195,7 +195,7 @@ design is always representation -> task-2 model.
   - Lower interpretability
 
 ### ManifestoBERTa
-- Script: `code/train_manifestoberta.py`
+- Script: `Code/train_manifestoberta.py`
 - Chunking: `fixed`, `quasi`
 - Active pooling: `mean`, `cls`
 - Dim: 1024
@@ -332,12 +332,12 @@ pip install -r requirements.txt
 
 ### Local run example
 ```bash
-Rscript code/mk_ches_stack.R
-Rscript code/mk_root_data.R
-Rscript code/mk_quasi_sentences.R
-python code/bow_representation.py
-python code/train_fasttext.py
-python code/predict_models.py
+Rscript Code/mk_ches_stack.R
+Rscript Code/mk_root_data.R
+Rscript Code/mk_quasi_sentences.R
+python Code/bow_representation.py
+python Code/train_fasttext.py
+python Code/predict_models.py
 ```
 
 ### Argon (SGE) jobs
@@ -403,10 +403,10 @@ python code/predict_models.py
   (CHES parties with no CMP link, or whose link never matches a manifesto year).
 - Hand-verified recoveries go into `source_data/cmp_unmatched_fix_direct.xlsx`
   (columns: `ches_party_id`, `connected_cmp_id`); applied automatically when present.
-- Mirrors the ESS-side workflow in `Research_Project/Data_set`
+- Mirrors the ESS-side workflow in `Research_Project/Common_data`
   (`ches_umatched_fix_*.xlsx` + BUILD_LOG pattern).
-- Crosswalk source of truth: `Data_set/code/party_link.R` →
-  `Data_set/output/master_party_link.rds`; copy into `source_data/` to refresh.
+- Crosswalk source of truth: `Common_data/code/party_link.R` →
+  `Common_data/output/master_party_link.rds`; copy into `source_data/` to refresh.
 
 ### ALC availability
 - ALC vectors available for 29 languages in this project.
@@ -416,14 +416,22 @@ python code/predict_models.py
 ## 11) Directory Layout (Quick Reference)
 
 ```text
-party_position_estimation/
-├── code/
-├── source_data/       # gitignored
-├── rm/                # generated outputs, gitignored
-├── argon_job/
+Solo_party_position_estimation/      (local; Argon copy: ~/party_position_estimation)
+├── Code/              # all R/Python scripts + llm_prompts/ (Code/Archive = retired scripts)
+├── argon_job/         # SGE job files (run from project root: python Code/...)
+├── source_data/       # inputs + Stage-0 outputs, gitignored
+├── rm/                # generated features/predictions, gitignored
+├── Manuscript/        # draft_v1.qmd, companion, assets/, lit/, references.bib
+├── Data/Archive/      # retired data snapshots (e.g. Data_set_rm_2025-08, unused by code)
+├── Presentation/  Submission/  Legacy/   # ResearchBridge template folders
 ├── requirements.txt
-└── CLAUDE.md
+└── CLAUDE.md           # CLAUDE.md and AGENTS.md are mirrors; edit both
 ```
+
+Folder names are case-sensitive on Argon (Linux): the code folder is `Code/`
+(renamed from `code/`, 2026-12-30) and the paper folder is `Manuscript/`
+(renamed from `paper/`). After a rename, rsync and delete the old folder on
+Argon so jobs don't run stale copies.
 
 ### source_data/ contents (as of 2026-07)
 
@@ -431,7 +439,7 @@ Raw inputs:
 - `MPDataset_MPDS2025a.csv` — CMP manifesto dataset
 - `ches/` — raw CHES files (1999-2024 trend + wave CSVs), input to `mk_ches_stack.R`
 - `manifesto_apikey.txt` — Manifesto API key (never commit)
-- `master_party_link.rds` — PartyFacts crosswalk (built in `Research_Project/Data_set` by `party_link.R`; copy here to refresh)
+- `master_party_link.rds` — PartyFacts crosswalk (built in `Research_Project/Common_data` by `party_link.R`; copy here to refresh)
 
 Pipeline outputs (regenerable):
 - `ches_stack.rds` + `ches_combine.csv` — CHES source, from `mk_ches_stack.R`
@@ -604,7 +612,7 @@ Important implementation updates for agent coordination.
   must be rebuilt after the vocabulary fix anyway.
 - `mk_root_data.R` (partyfacts/CHES linking hardening):
   - Refreshed `source_data/master_party_link.rds` to the 2026-07-03 build from
-    `Data_set/output/` (old file kept as `master_party_link_2026-01-29_backup.rds`).
+    `Common_data/output/` (old file kept as `master_party_link_2026-01-29_backup.rds`).
     Labeled rows unchanged (889) — the binding constraint is the CHES source
     file, not the crosswalk.
   - Restored join-cardinality guards (`relationship = "many-to-one"`) on the
@@ -627,7 +635,7 @@ Important implementation updates for agent coordination.
   as the CHES source. It stacks the 1999-2024 CHES trend file with wave-file
   rows for Turkey/Norway/Switzerland/Iceland (countries the trend drops),
   keeping ALL target variables — unlike the populism-project supplement in
-  `Data_set/code/party_link.R`, which only kept `lrgen`.
+  `Common_data/code/party_link.R`, which only kept `lrgen`.
 - Supplement `electionyear` is derived as the most recent CMP election <= the
   wave year (a wave-year proxy would never match the exact-year join).
 - Wave/trend naming drift harmonized (`anti_islam`→`anti_islam_rhetoric`,
@@ -1082,8 +1090,8 @@ by a full Stage-0 rerun (numbers unchanged: 1,701 CHES rows, 5,231 docs,
   WAVE_FILES/TREND_FILE aborts; (7) stale Stage-1 wording fixed.
 - mk_root_data.R: crosswalk now read from the PROJECT copy
   source_data/master_party_link.rds (was a hardcoded absolute path into
-  Data_set/ — verified byte-identical before switching; refresh = copy from
-  Data_set/output/); xlsx-shadows-csv stop for the fix file; DELETED the
+  Common_data/ — verified byte-identical before switching; refresh = copy from
+  Common_data/output/); xlsx-shadows-csv stop for the fix file; DELETED the
   disabled section-3 block (re-enabling it would have wiped functions
   section 4 needs, and it used the old unversioned cache path); dead
   `check` diagnostic removed; tidyselect fix (all_of on external vector);

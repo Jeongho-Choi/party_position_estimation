@@ -97,4 +97,4 @@ done
 
 echo ""
 echo "완료 $n_done / 실행·대기 $n_live / 재제출 $n_resub  (총 $n_total 셀)"
-[ "$n_done" -eq "$n_total" ] && echo "모든 셀 완료 — python code/merge_split_results.py 실행 가능"
+[ "$n_done" -eq "$n_total" ] && echo "모든 셀 완료 — python Code/merge_split_results.py 실행 가능"

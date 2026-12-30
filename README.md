@@ -19,9 +19,9 @@ Train/test split is defined by label availability: a manifesto with a CHES score
 
 | Script | What it does | Key outputs |
 |----|----|----|
-| `code/mk_ches_stack.R` | Builds the CHES source: 1999–2024 trend file + row-level wave supplement (every (party, wave) evaluation missing from the trend — TR/NO/CH/IS, dropped parties, the 2017 flash wave; election years derived from the CMP election calendar where absent). Harmonizes wave/trend variable-name drift. | `ches_stack.rds`, `ches_combine.csv` |
-| `code/mk_root_data.R` | Party ID matching: links CHES parties to CMP manifestos via the PartyFacts crosswalk (`master_party_link.rds`), applies hand-verified fixes, resolves multi-wave and party-code-change cases, downloads/attaches manifesto texts (API-cached). Exports the unmatched-parties list. | `match_close.csv`, `match_avg.csv`, `root_datasets.rds`, `cmp_unmatched_ches_parties.csv` |
-| `code/mk_quasi_sentences.R` | Extracts CMP quasi-sentences (human-coded meaning units) for the transformer `quasi` chunking mode. | `quasi_sentences.csv`, `quasi_sentences_summary.csv` |
+| `Code/mk_ches_stack.R` | Builds the CHES source: 1999–2024 trend file + row-level wave supplement (every (party, wave) evaluation missing from the trend — TR/NO/CH/IS, dropped parties, the 2017 flash wave; election years derived from the CMP election calendar where absent). Harmonizes wave/trend variable-name drift. | `ches_stack.rds`, `ches_combine.csv` |
+| `Code/mk_root_data.R` | Party ID matching: links CHES parties to CMP manifestos via the PartyFacts crosswalk (`master_party_link.rds`), applies hand-verified fixes, resolves multi-wave and party-code-change cases, downloads/attaches manifesto texts (API-cached). Exports the unmatched-parties list. | `match_close.csv`, `match_avg.csv`, `root_datasets.rds`, `cmp_unmatched_ches_parties.csv` |
+| `Code/mk_quasi_sentences.R` | Extracts CMP quasi-sentences (human-coded meaning units) for the transformer `quasi` chunking mode. | `quasi_sentences.csv`, `quasi_sentences_summary.csv` |
 
 ### Data inventory (as of 2026-07-11; regenerated with each Stage-0 run)
 
@@ -54,7 +54,7 @@ match_avg (waves averaged) — every downstream stage runs on both.
 `mk_root_data.R` exports CHES parties that could not be attached to a manifesto — currently 461 (174 `no_cmp_link`: crosswalk has no CMP id; 5 `link_removed_manual`: every link the party had was hand-removed as erroneous or unidentifiable; 282 `year_mismatch`: no code of the party has a manifesto for the evaluated election year, \~50 of them 2024-only CMP release lag):
 
 1.  Read `source_data/cmp_unmatched_ches_parties.csv` (who is missing and why).
-2.  Consult `source_data/cmp_match_suggestions.csv` — ranked CMP-code candidates from `code/suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
+2.  Consult `source_data/cmp_match_suggestions.csv` — ranked CMP-code candidates from `Code/suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
 3.  Approve a link by adding a row to `source_data/cmp_unmatched_fix_direct.csv` (`ches_party_id`, `connected_cmp_id`, optional `year_from`/`year_to` for party code changes, e.g. NEOS: LIF-era code → 42430 from 2013).
 4.  Re-run `mk_root_data.R` — fixes are applied automatically and the unmatched list is re-exported.
 
@@ -118,18 +118,18 @@ All scale-sensitive models run inside `StandardScaler` pipelines (fit per CV fol
 
 ```         
 # Stage 0 — data preparation (R)
-1. Rscript code/mk_ches_stack.R        # CHES source: 1999-2024 trend + TR/NO/CH/IS wave supplement
-2. Rscript code/mk_root_data.R         # link CHES <-> CMP (party id matching), attach text
+1. Rscript Code/mk_ches_stack.R        # CHES source: 1999-2024 trend + TR/NO/CH/IS wave supplement
+2. Rscript Code/mk_root_data.R         # link CHES <-> CMP (party id matching), attach text
                                        #   -> match_close/avg.csv
-3. Rscript code/mk_quasi_sentences.R   # quasi-sentence chunks for BERT models
+3. Rscript Code/mk_quasi_sentences.R   # quasi-sentence chunks for BERT models
 
 # Stage 1 — text representation (Python)
-4. python  code/bow_representation.py  # one script per family
-   python  code/train_fasttext.py, train_*_wiki.py, train_aligned_fasttext.py,
+4. python  Code/bow_representation.py  # one script per family
+   python  Code/train_fasttext.py, train_*_wiki.py, train_aligned_fasttext.py,
            train_alc_*.py, train_xlm_roberta.py, train_manifestoberta.py
 
 # Stage 2 — model prediction
-5. python  code/predict_models.py      # comparison -> model_results_all.csv,
+5. python  Code/predict_models.py      # comparison -> model_results_all.csv,
                                        #   model_feature_method_summary.csv
 ```
 
@@ -146,7 +146,7 @@ export LANG=en_US.UTF-8
 
 -   `MPDataset_MPDS2025a.csv` — CMP manifesto dataset
 -   `ches/` — raw CHES files (1999-2024 trend + wave CSVs)
--   `master_party_link.rds` — PartyFacts crosswalk (built by `party_link.R` in `Research_Project/Data_set`; copy here to refresh)
+-   `master_party_link.rds` — PartyFacts crosswalk (built by `party_link.R` in `Research_Project/Common_data`; copy here to refresh)
 -   `manifesto_apikey.txt` — Manifesto API key (never commit)
 
 Everything else in `source_data/` is generated by the pipeline.
@@ -164,7 +164,7 @@ R packages are loaded via `pacman::p_load` at the top of each R script.
 ## Repository layout
 
 ```         
-code/         all pipeline scripts (R prep + Python features/models)
+Code/         all pipeline scripts (R prep + Python features/models)
 argon_job/    SGE job scripts for the Argon HPC cluster
 source_data/  inputs + generated root data (gitignored)
 rm/           feature matrices, caches, model outputs (gitignored)

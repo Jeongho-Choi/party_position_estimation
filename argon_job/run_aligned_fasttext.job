@@ -23,4 +23,4 @@ mkdir -p logs
 
 conda activate party_pos
 
-python code/train_aligned_fasttext.py
+python Code/train_aligned_fasttext.py
