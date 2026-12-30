@@ -1405,3 +1405,22 @@ STAGE-3 DESIGN (to implement):
   paper tables and selection.csv reproduce exactly.
 - Not done (needs end-to-end runs on Argon to verify): merging the per-script
   main() loops, nb_paired_test (3 differing variants), the job env block.
+
+### 2026-12-30 (Claude, part 33) — baselines + two new GPU experiments
+- `Code/stage3_baselines.py` (committed 36a3059): mean / CMP parfam /
+  parfam x country / RILE / CMP shares / MB / MB+CMP / MB-OOF+parfam on the
+  grouped folds. lrgen grouped R2: parfam 0.706, MB 0.664, MB+parfam 0.773;
+  median over 73 targets: parfam 0.267, MB 0.390, MB+parfam 0.459.
+  Within-party change r ~ 0.15-0.27 for every method.
+- `Code/train_manifestoberta_topics.py` + `argon_job/run_manifestoberta_topics.job`:
+  ManifestoBERTa classifier head on every sentence (ICU; quasi variant) ->
+  56 CMP topic shares per manifesto (soft and hard), all 3,290 docs.
+- `Code/stage3_topic_shares.py`: grouped-CV ridge on topic shares (+ parfam),
+  paired against baselines_results; human-vs-model coding check. Pipeline
+  tested locally with a stand-in feature file (human CMP shares reproduce
+  the cmp_shares baseline, lrgen 0.608 vs 0.610).
+- `Code/finetune_manifestoberta.py` + `argon_job/run_finetune.job`: end-to-end
+  multi-task fine-tuning (73 targets, masked MSE, chunk mean -> doc mean),
+  party-grouped folds (identical to grouped_cv for n = 924 targets), inner
+  party-held-out validation for early stopping. Not executable locally (no
+  torch): run the smoke test in the job header first.
