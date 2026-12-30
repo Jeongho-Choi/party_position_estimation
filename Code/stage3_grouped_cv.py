@@ -505,6 +505,10 @@ def run_oof(targets: List[str], selection: pd.DataFrame, dataset: str,
 
     done: set = set()
     if out_path.exists():
+        cols = pd.read_csv(out_path, nrows=0).columns
+        if "oof_pred_r1" not in cols:
+            raise SystemExit(f"{out_path} predates the per-repeat columns "
+                             "(oof_pred_r1..r5); move it aside and rerun.")
         done = set(pd.read_csv(out_path, usecols=["target_ches"])
                    .target_ches.unique())
     for target in targets:
@@ -535,12 +539,19 @@ def run_oof(targets: List[str], selection: pd.DataFrame, dataset: str,
             raise RuntimeError(f"[{target}] a document missed a repeat")
         oof = P.mean(axis=0)
         rmse = float(np.sqrt(np.mean((oof - y) ** 2)))
-        pd.DataFrame({
+        # Per-repeat predictions too: oof_pred (the repeat mean) is a bagged
+        # ensemble and scores better than a single fit; consumers that need
+        # single-fit residuals (conformal, held-out correlations) use these
+        # (pipeline review 2026-12-30).
+        out_df = pd.DataFrame({
             "manifesto_id": ids, "party_group": groups,
             "target_ches": target, "feature": feature, "model": model_s,
             "pooling": pool_s, "y": y, "oof_pred": oof,
             "oof_sd": P.std(axis=0, ddof=1),
-        }).to_csv(out_path, mode="a", index=False,
+        })
+        for r in range(CV_REPEATS):
+            out_df[f"oof_pred_r{r + 1}"] = P[r]
+        out_df.to_csv(out_path, mode="a", index=False,
                   header=not out_path.exists())
         logger.info("[%s] grouped OOF %s x %s: n=%d, RMSE %.4f", target,
                     model_s, pool_s, len(y), rmse)

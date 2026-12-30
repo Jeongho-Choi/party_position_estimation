@@ -21,7 +21,7 @@ import certifi
 import gdown
 import pyreadr  # For reading R .rds transformation matrices
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
-from static_common import DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_alc_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
+from static_common import vocab_ok, DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_alc_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
 
 # SSL configuration for downloading models (fixes Mac SSL errors)
 ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
@@ -172,6 +172,8 @@ def load_glove_vectors(lang: str) -> Optional[Dict[str, np.ndarray]]:
                 continue
 
     print(f"[ALC GloVe] {lang}: {len(word_vectors)} vectors loaded")
+    if not vocab_ok(word_vectors, glove_path, "ALC GloVe", lang):
+        return None
     return word_vectors
 
 

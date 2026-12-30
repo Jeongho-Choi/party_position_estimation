@@ -1454,3 +1454,38 @@ STAGE-3 DESIGN (to implement):
   original-design metrics; external_grouped classes labeled docs without
   grouped OOF as `labeled_no_oof`; reliability_ceiling skips unmappable
   columns and aligns int/float party ids.
+
+### 2026-12-30 (Claude, part 35) — full pipeline review + local fixes
+Review of Stages 0-3: Manuscript/PIPELINE_REVIEW_2026-12-30.md. Integrity
+checks pass (labels exact vs raw CHES; X/y/id alignment; no duplicate or
+failed cells; shared folds within cells). Fixes:
+- make_paper_assets.py: tbl_grid now averages within target first, over the
+  58 targets common to every cell (was a cell-weighted mean over different
+  target sets; MB language 0.192 -> 0.166, country 0.208 -> 0.163). Paired
+  figure drops country cells that copy a single-country language's cell
+  (n 125,372 -> 81,524; MB vs XLM-R win 78.2%, ALC-fastText 55.3%).
+  tbl_audit adds the leakage row (standard - grouped on the same reshuffled
+  data): mean +0.071, +0.137 to +0.155 on core axes; the old "max +0.042"
+  used 0 as the no-leak reference, but grouped skill under reshuffling is
+  -0.078. Codebook skill uses oof_rmse_single when present.
+- stage3_final.py: gbrt OOF fits the deployed configuration (fixed
+  early-stopped tree count; was a per-fold early-stopping grid search);
+  conformal q and skill use single-fit (per-repeat) OOF residuals, new column
+  oof_rmse_single; oof std ddof=1 as grouped_cv. Takes effect on rerun.
+- stage3_grouped_cv.py: grouped OOF also saves per-repeat predictions
+  (oof_pred_r1..r5); refuses to append to an old-format file. Rerun on Argon.
+- predict_models.py: sorted file discovery (pooled row order, hence folds,
+  no longer depends on the filesystem); a failing CV fit records an error row
+  for that variant only instead of dropping the language's remaining cells.
+- mk_root_data.R / mk_quasi_sentences.R: corpus pinned with
+  mp_use_corpus_version("2025-1") (newest originals in the cache are 2025-1).
+- suggest_cmp_matches.py: reads Data/Raw/master_party_link.rds (was a
+  hard-coded path outside the project); handles empty years / no candidates.
+- stage3_external_grouped.py: unlabeled docs mapped to CHES ids via the
+  Party Facts crosswalk; 19 rows reclassed seen_party, r_held_out max |diff|
+  0.003.
+- static_common.vocab_ok: GloVe/aligned text-vector loaders refuse files with
+  < 10,000 vectors (truncated download).
+Not changed (documented): ridge alpha grid (changing it would mix grids
+across Stage-2 cells), BoW vocabulary/IDF on all labeled docs, selection
+multiplicity.

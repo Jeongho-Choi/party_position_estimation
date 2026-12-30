@@ -21,6 +21,22 @@ L2_NORMALIZE = True  # Normalize vectors to unit length for fair comparison
 MIN_TF = 5  # Minimum term frequency - remove words appearing less than 5 times
 DEBUG_TFIDF = True  # Print debug information during TF-IDF processing
 
+# A truncated vector file (interrupted download) parses into a tiny
+# vocabulary without any error. Wikipedia vector files hold >= 10^5 words, so
+# anything below this is refused (pipeline review 2026-12-30).
+MIN_VOCAB = 10_000
+
+
+def vocab_ok(word_vectors, path, tag: str, lang: str) -> bool:
+    """False (with a message) if a loaded vector file looks truncated."""
+    if len(word_vectors) >= MIN_VOCAB:
+        return True
+    print(f"[{tag}] skip {lang}: only {len(word_vectors)} vectors in {path} "
+          f"(< {MIN_VOCAB}); likely a truncated download - delete the file "
+          f"and rerun.")
+    return False
+
+
 def tokenize(text: str, lang: str):
     """
     Tokenize text using ICU BreakIterator for language-aware word segmentation.

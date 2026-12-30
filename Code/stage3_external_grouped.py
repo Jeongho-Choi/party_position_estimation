@@ -30,7 +30,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from paths import PROCESSED, RM
+from paths import PROCESSED, RAW, RM
 
 S3 = RM / "stage3"
 N_BOOT = 2000
@@ -39,6 +39,24 @@ SEED = 42
 
 def cmp_party(mid: pd.Series) -> pd.Series:
     return mid.astype(str).str.split("_").str[0]
+
+
+def cmp_to_ches() -> dict:
+    """CMP party code -> set of CHES ids, from the Party Facts crosswalk the
+    pipeline links with. Unlabeled manifestos carry no id_ches, so without
+    this a party seen under another CMP code counted as unseen (pipeline
+    review 2026-12-30)."""
+    import pyreadr
+    link = list(pyreadr.read_r(str(RAW / "master_party_link.rds")).values())[0]
+    link = link[["id_manifesto", "id_ches"]].dropna().astype(str)
+    out: dict = {}
+    for _, r in link.iterrows():
+        ches = {float(c) for c in r.id_ches.split("|") if c.strip()}
+        for m in r.id_manifesto.split("|"):
+            m = m.strip()
+            if m:
+                out.setdefault(m.split(".")[0], set()).update(ches)
+    return out
 
 
 def boot_ci(x, y, cluster, rng):
@@ -78,11 +96,16 @@ def main() -> None:
     seen_cmp = lab.groupby("target_ches").party.apply(set).to_dict()
     seen_ches = lab.dropna(subset=["id_ches"]).groupby("target_ches").id_ches.apply(set).to_dict()
 
+    xwalk = cmp_to_ches()
+
     def kind(r):
         if r.is_labeled:  # full-fit prediction saw this doc: held out only via grouped OOF
             return "grouped_oof" if pd.notna(r.grouped_oof) else "labeled_no_oof"
+        ches_ids = set(xwalk.get(r.party, set()))
+        if pd.notna(r.id_ches):
+            ches_ids.add(float(r.id_ches))
         seen = (r.party in seen_cmp.get(r.target_ches, set())
-                or (pd.notna(r.id_ches) and r.id_ches in seen_ches.get(r.target_ches, set())))
+                or bool(ches_ids & seen_ches.get(r.target_ches, set())))
         return "seen_party" if seen else "unseen_party"
 
     d["kind"] = d.apply(kind, axis=1)

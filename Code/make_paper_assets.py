@@ -97,8 +97,18 @@ r["dummy"] = dummy.reindex(
     pd.MultiIndex.from_frame(r[["feature_type"] + KEY])).to_numpy()
 r = r[r.dummy > 0]
 r["skill"] = 1 - r.rmse_mean / r.dummy
-tab = (r.groupby(["feature_type", "group_mode"]).skill.mean()
+# Average within target first, then over a COMMON target set (pipeline
+# review 2026-12-30): the old cell-level mean let targets with many
+# language/country cells dominate, and the columns covered different targets
+# (language 59, country 58, pooled 73).
+per_t = (r.groupby(["feature_type", "group_mode", "target_ches"]).skill.mean()
+          .reset_index())
+cells = per_t.groupby(["feature_type", "group_mode"]).target_ches.apply(set)
+common_targets = set.intersection(*cells.tolist())
+per_t = per_t[per_t.target_ches.isin(common_targets)]
+tab = (per_t.groupby(["feature_type", "group_mode"]).skill.mean()
         .unstack("group_mode"))
+print(f"tbl_grid: {len(common_targets)} targets common to every cell")
 tab = tab.reindex(ROW_ORDER)
 t2 = pd.DataFrame({
     "Representation": [PAPER_NAME[i] for i in tab.index],
@@ -106,19 +116,31 @@ t2 = pd.DataFrame({
     "Country-language": tab.get("country"),
     "Pooled": tab.get("pooled"),
 })
-md_table(t2, ("Mean skill (1 − RMSE/RMSE~dummy~, averaged over the 73 "
-              "targets) by representation and training unit; ridge with "
-              "mean pooling (BoW: its own weighting), match~close~ labels, "
-              "transformer rows averaged over both chunkings. Empty cells "
-              "are units a representation cannot form."),
+md_table(t2, (f"Mean skill (1 − RMSE/RMSE~dummy~) by representation and "
+              f"training unit: averaged within each target first, then over "
+              f"the {len(common_targets)} targets evaluable in every cell; "
+              f"ridge with mean pooling (BoW: its own weighting), "
+              f"match~close~ labels, transformer rows averaged over both "
+              f"chunkings. Each unit's skill is relative to that unit's own "
+              f"mean baseline (per-language means are a stronger baseline "
+              f"than the pooled mean), so compare rows within a column. "
+              f"Empty cells are units a representation cannot form."),
          "tbl-grid", ASSETS / "tbl_grid.md")
 
 # ---- Figure 1: paired deltas ----------------------------------------------
+_cc = g[g.group_mode == "country"].groupby(["dataset", "language"]).group.nunique()
+SINGLE_COUNTRY_LANGS = set(_cc[_cc == 1].index.get_level_values("language"))
+print(f"single-country languages (country cell = language cell): "
+      f"{sorted(SINGLE_COUNTRY_LANGS)}")
 def paired(f_treat: str, f_ctrl: str) -> pd.Series:
     # dummy_mean excluded: its predictions ignore the features, so its RMSE
     # is identical across representations and every dummy pair is an exact
     # zero that deflates the win rate (external review 2026-12-06).
     nd = g[g.model != "dummy_mean"]
+    # A language spoken in one country only has a country cell that is a
+    # byte-identical copy of its language cell; count it once (pipeline
+    # review 2026-12-30).
+    nd = nd[~((nd.group_mode == "country") & nd.language.isin(SINGLE_COUNTRY_LANGS))]
     a = nd[nd.feature_type == f_treat].set_index(["model"] + KEY).rmse_mean
     b = nd[nd.feature_type == f_ctrl].set_index(["model"] + KEY).rmse_mean
     j = pd.concat([a.rename("t"), b.rename("c")], axis=1, join="inner")
@@ -202,17 +224,34 @@ t_rs["CV protocol"] = t_rs["CV protocol"].map(
     {"plain": "Standard repeated 5×5", "grouped": "Party-grouped 5×5"})
 t_rs["Targets with skill > 0"] = [
     int((rs[rs.cv_type == c].mean_skill > 0).sum()) for c in ("grouped", "plain")]
+# The no-leak reference is the party-grouped skill on the SAME reshuffled
+# data (negative: ridge noise vs the mean), not zero (pipeline review
+# 2026-12-30). Leakage = standard minus grouped, per target.
+_w = rs.pivot(index="target_ches", columns="cv_type", values="mean_skill")
+leak = (_w["plain"] - _w["grouped"]).dropna()
+_core = ["lrgen", "lrecon", "galtan", "eu_position", "immigrate_policy"]
+t_rs = pd.concat([t_rs, pd.DataFrame([{
+    "CV protocol": "Leakage = standard − party-grouped",
+    "Mean skill": leak.mean(), "Max skill": leak.max(),
+    "Targets with skill > 0": int((leak > 0).sum())}])], ignore_index=True)
 md_table(t_rs, ("Leakage audit: skill of the flagship engine on party-level "
-                "label-reshuffled data (10 permutations per target, all 73 "
-                "targets). Positive skill under reshuffling indicates "
-                "party-identity leakage; its observed maximum under the "
-                "standard protocol is +0.042."),
+                "label-reshuffled data (10 permutations per target, "
+                f"{len(leak)} targets). Under reshuffling no protocol can "
+                "learn positions, so party-grouped skill (negative: fitting "
+                "noise) is the no-leak reference; the standard protocol's "
+                "excess over it measures party-identity leakage: mean "
+                f"{leak.mean():+.3f}, {leak.reindex(_core).min():+.3f} to "
+                f"{leak.reindex(_core).max():+.3f} on the five core axes."),
          "tbl-audit", ASSETS / "tbl_audit.md")
 
 # ---- Figure 2: the boundary (per-target skill dot plot) --------------------
 cb = pd.read_csv(RM / "stage3/target_codebook.csv")
 # Skill must come from the displayed OOF RMSE, not the tuning-CV RMSE
 # (external review 2026-12-06); flags follow the recomputed skill.
+# Prefer the single-fit OOF RMSE once stage3_final has been rerun (the
+# repeat-mean RMSE scores a bagged ensemble; pipeline review 2026-12-30).
+if "oof_rmse_single" in cb.columns:
+    cb["oof_rmse"] = cb["oof_rmse_single"]
 cb["skill"] = 1 - cb.oof_rmse / cb.dummy_rmse
 cb["reliability"] = np.where(cb.skill >= .25, "high",
                              np.where(cb.skill >= .10, "moderate", "low"))

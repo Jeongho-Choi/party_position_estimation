@@ -11,12 +11,18 @@ hyperparameters from Data/Processed/rm/stage3/tuned_params.json:
    stores the mean and std over the 5 repeats (appendix-B baseline).
 2. Conformal prediction intervals: split-conformal on the OOF residuals
    (CV-conformal): q = finite-sample-corrected (1 - alpha) quantile of
-   |y - oof_mean|; interval = prediction +/- q. Default alpha = 0.10.
+   |y - oof| computed within each repeat (a single fit's residuals) and
+   averaged over the 5 repeats; interval = prediction +/- q. Default
+   alpha = 0.10. (Was the quantile of |y - mean over repeats|: the 5-repeat
+   average is a bagged ensemble whose residuals are smaller than the deployed
+   single fit's -- pipeline review 2026-12-30.)
 3. Final model refit on ALL labeled documents; predictions exported for
    EVERY document with features (labeled + unlabeled, including the
    zero-label-language docs added by the feature addendum).
 4. Per-target reliability flags from the skill score
-   (1 - rmse_tuned / rmse_dummy): high >= 0.25 > moderate >= 0.10 > low.
+   (1 - oof_rmse_single / rmse_dummy; oof_rmse_single = mean over repeats of
+   the per-repeat OOF RMSE; oof_rmse = RMSE of the repeat mean, kept for
+   comparison): high >= 0.25 > moderate >= 0.10 > low.
    Thresholds are a reporting convention, adjustable in one place below.
 
 Efficiency note: document vectors are IDENTICAL across targets (frozen
@@ -61,7 +67,7 @@ from sklearn.preprocessing import StandardScaler
 # (they were selected on data that includes each fold's test rows) and
 # mis-estimates the procedure's error (caught in the synthetic smoke test:
 # gbrt OOF RMSE 2x its nested-CV estimate). Reuse the tuning constructs.
-from stage3_tune import build_gbrt_tuned, build_ridge_tuned
+from stage3_tune import build_ridge_tuned
 from paths import PROCESSED, RM, stage3_dir  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("stage3_final")
@@ -238,11 +244,16 @@ def load_target_labels(base_dir: Path, dataset: str, pooling: str,
 # ---------------------------------------------------------------------------
 
 def oof_predict(model_name: str, X: np.ndarray, y: np.ndarray,
-                n_jobs: int) -> Tuple[np.ndarray, np.ndarray]:
-    """Mean and std of out-of-fold predictions over the 5 repeats.
+                n_jobs: int, params: Dict
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Mean, std (ddof=1, as stage3_grouped_cv) and the (repeats x n) matrix
+    of out-of-fold predictions.
 
-    Each fold re-runs the full tuning procedure (RidgeCV fine grid /
-    GridSearchCV), matching how the deployed model's parameters were chosen.
+    ridge: each fold re-runs RidgeCV on the fine grid (nested alpha choice).
+    gbrt: each fold fits the DEPLOYED configuration (tuned hyperparameters,
+    fixed early-stopped tree count; see build_final_model). Re-running the
+    early-stopping grid search per fold, as before, described a different
+    model from the exported one (pipeline review 2026-12-30).
     """
     cv = RepeatedKFold(n_splits=CV_SPLITS, n_repeats=CV_REPEATS,
                        random_state=RANDOM_STATE)
@@ -252,10 +263,10 @@ def oof_predict(model_name: str, X: np.ndarray, y: np.ndarray,
         if model_name == "ridge":
             m = build_ridge_tuned()
         else:
-            m = build_gbrt_tuned(RANDOM_STATE, inner_n_jobs=n_jobs)
+            m = build_final_model(model_name, params, RANDOM_STATE)
         m.fit(X[tr], y[tr])
         preds[repeat, te] = m.predict(X[te])
-    return preds.mean(axis=0), preds.std(axis=0)
+    return preds.mean(axis=0), preds.std(axis=0, ddof=1), preds
 
 
 def conformal_q(residuals: np.ndarray, alpha: float) -> float:
@@ -363,13 +374,16 @@ def main() -> None:
                     i, len(targets), target, model_name, pooling, len(y))
 
         # 1. OOF on the labeled rows
-        oof_mean, oof_std = oof_predict(model_name, X[labeled_pos], y,
-                                        args.n_jobs)
+        oof_mean, oof_std, oof_reps = oof_predict(
+            model_name, X[labeled_pos], y, args.n_jobs, params)
         residuals = y - oof_mean
         oof_rmse = float(np.sqrt(np.mean(residuals ** 2)))
+        res_reps = y[None, :] - oof_reps          # single-fit residuals
+        oof_rmse_single = float(np.mean(np.sqrt(np.mean(res_reps ** 2, axis=1))))
 
         # 2. Conformal half-width from OOF residuals
-        q = conformal_q(residuals, args.conformal_alpha)
+        q = float(np.mean([conformal_q(r, args.conformal_alpha)
+                           for r in res_reps]))
 
         # 3. Refit on all labeled, predict everything
         final_model = build_final_model(model_name, params, RANDOM_STATE)
@@ -386,7 +400,9 @@ def main() -> None:
             # Skill from the OOF RMSE reported in the same codebook row
             # (was tuned CV RMSE, which made the skill column inconsistent
             # with the table's own RMSE column — external review 2026-12-06).
-            skill = 1.0 - oof_rmse / float(dummy_rmse)
+            # Single-fit OOF RMSE: the repeat-mean RMSE describes a bagged
+            # ensemble, not the deployed model (pipeline review 2026-12-30).
+            skill = 1.0 - oof_rmse_single / float(dummy_rmse)
         flag = ("high" if skill >= SKILL_HIGH else
                 "moderate" if skill >= SKILL_MODERATE else
                 "low" if pd.notna(skill) else "unknown")
@@ -416,6 +432,7 @@ def main() -> None:
             "n_train": int(len(y)),
             "n_predicted_docs": int(len(pred_all)),
             "oof_rmse": round(oof_rmse, 4),
+            "oof_rmse_single": round(oof_rmse_single, 4),
             "tuned_cv_rmse": round(tuned_rmse, 4),
             "dummy_rmse": (round(float(dummy_rmse), 4)
                            if pd.notna(dummy_rmse) else np.nan),

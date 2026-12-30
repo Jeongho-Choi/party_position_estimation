@@ -113,6 +113,12 @@ force_refresh <- FALSE
 # Cache keyed to the CMP dataset version (same policy as mk_root_data.R);
 # must match the MPDataset CSV read above.
 CMP_VERSION <- "MPDS2025a"
+# Pin the text corpus to the version matching MPDS2025a (corpus "2025-1":
+# the newest originals in the cache were added in 2025-1, none later). Without this, mp_corpus() returns
+# the LATEST corpus, so any cache refill would store newer texts under the
+# MPDS2025a label (pipeline review 2026-12-30).
+CMP_CORPUS_VERSION <- "2025-1"
+mp_use_corpus_version(CMP_CORPUS_VERSION)
 cache_dir <- here("Data", "Processed", "rm", "cached_manifesto_quasi", CMP_VERSION)
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 

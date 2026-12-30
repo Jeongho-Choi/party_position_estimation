@@ -525,14 +525,14 @@ def discover_embedding_files(base_dir: Path, dataset: str, method: str) -> List[
     dataset_dir = base_dir / dataset
     if not dataset_dir.exists():
         return files
-    for lang_dir in dataset_dir.iterdir():
+    for lang_dir in sorted(dataset_dir.iterdir()):  # sorted: deterministic row/fold order
         if not lang_dir.is_dir():
             continue
         method_dir = lang_dir / method
         if not method_dir.exists():
             continue
         lang = lang_dir.name
-        for f in method_dir.glob(f"train_data_*_{lang}_{method}.x.csv"):
+        for f in sorted(method_dir.glob(f"train_data_*_{lang}_{method}.x.csv")):
             stem = f.stem.replace(".x", "")
             parts = stem.split("_")
             target = "_".join(parts[2:-2])
@@ -567,12 +567,12 @@ def discover_bert_files(base_dir: Path, dataset: str, method: str) -> List[Dict]
     if not dataset_dir.exists():
         return files
 
-    for chunk_dir in dataset_dir.iterdir():
+    for chunk_dir in sorted(dataset_dir.iterdir()):  # sorted: pooled row order (= fold assignment) must not depend on the filesystem
         if not chunk_dir.is_dir():
             continue
         chunking_mode = chunk_dir.name
 
-        for lang_dir in chunk_dir.iterdir():
+        for lang_dir in sorted(chunk_dir.iterdir()):
             if not lang_dir.is_dir():
                 continue
             lang = lang_dir.name
@@ -581,7 +581,7 @@ def discover_bert_files(base_dir: Path, dataset: str, method: str) -> List[Dict]
             if not method_dir.exists():
                 continue
 
-            for f in method_dir.glob(f"train_data_*_{lang}_{method}.x.csv"):
+            for f in sorted(method_dir.glob(f"train_data_*_{lang}_{method}.x.csv")):
                 stem = f.stem.replace(".x", "")
                 parts = stem.split("_")
                 target = "_".join(parts[2:-2])
@@ -625,12 +625,12 @@ def discover_bow_files(base_dir: Path, dataset: str, method: str) -> List[Dict]:
     # must never be discovered (they would parse into garbage lang/target).
     legacy_markers = ("_stop_on", "_stop_off", "_stem_on", "_stem_off")
 
-    for group_dir in dataset_dir.iterdir():
+    for group_dir in sorted(dataset_dir.iterdir()):
         if not group_dir.is_dir():
             continue
         group_name = group_dir.name  # country name or language name
 
-        for f in group_dir.glob("train_data_*.x.csv"):
+        for f in sorted(group_dir.glob("train_data_*.x.csv")):
             stem = f.stem.replace(".x", "")
             if any(marker in stem for marker in legacy_markers):
                 continue
@@ -989,14 +989,33 @@ def main() -> None:
                                     })
                                     continue
 
-                                # Eligible candidate: run repeated CV.
-                                cv_res = evaluate_model_cv(
-                                    model_name=model_name,
-                                    X=X_train,
-                                    y=y_train,
-                                    cv_config=cv_config,
-                                    random_state=args.random_state,
-                                )
+                                # Eligible candidate: run repeated CV. A failure is
+                                # recorded for THIS variant only, so one bad country
+                                # cell no longer skips the language's remaining cells
+                                # (pipeline review 2026-12-30).
+                                try:
+                                    cv_res = evaluate_model_cv(
+                                        model_name=model_name,
+                                        X=X_train,
+                                        y=y_train,
+                                        cv_config=cv_config,
+                                        random_state=args.random_state,
+                                    )
+                                except Exception as e:
+                                    stats["errors"] += 1
+                                    logger.warning("Error [%s/%s/%s/%s/%s/%s]: %s", model_name,
+                                                   feature_type, dataset, group_label, group_mode,
+                                                   target, e)
+                                    result_rows.append({
+                                        **base_row,
+                                        "rmse_mean": np.nan, "rmse_std": np.nan,
+                                        "mae_mean": np.nan, "mae_std": np.nan,
+                                        "medianae_mean": np.nan, "medianae_std": np.nan,
+                                        "r2_mean": np.nan, "r2_std": np.nan,
+                                        "n_samples": n_train, "n_features": np.nan,
+                                        "eligible_for_cv": False, "skip_reason": "error",
+                                    })
+                                    continue
                                 stats["evaluated"] += 1
 
                                 result_rows.append({

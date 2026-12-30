@@ -142,6 +142,12 @@ parse_optional_numeric <- function(x, label) {
   # cannot silently reuse text fetched under the old version (external review
   # 2026-07-11). Must match the CSV read above.
   CMP_VERSION <- "MPDS2025a"
+  # Pin the text corpus to the version matching MPDS2025a (corpus "2025-1":
+  # the newest originals in the cache were added in 2025-1, none later). Without this, mp_corpus() returns
+  # the LATEST corpus, so any cache refill would store newer texts under the
+  # MPDS2025a label (pipeline review 2026-12-30).
+  CMP_CORPUS_VERSION <- "2025-1"
+  mp_use_corpus_version(CMP_CORPUS_VERSION)
   cache_dir <- here("Data", "Processed", "rm", "cached_manifesto", CMP_VERSION) # cached corpora by country
   dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE) # create cache dir once if missing
     

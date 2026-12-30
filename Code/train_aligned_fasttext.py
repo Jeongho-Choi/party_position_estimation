@@ -31,7 +31,7 @@ import pandas as pd
 from sklearn.feature_extraction.text import CountVectorizer
 
 from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
-from static_common import DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
+from static_common import vocab_ok, DIM, L2_NORMALIZE, MIN_TF, tokenize, l2_normalize, filter_tokens_by_min_tf, build_tfidf_embeddings, save_embedding_csv  # shared, see Code/static_common.py
 
 # ================================
 # PATH CONFIGURATION
@@ -110,6 +110,8 @@ def load_aligned_vectors(lang: str) -> Optional[Dict[str, np.ndarray]]:
             word_vectors[word] = vector
 
     print(f"[Aligned fastText] {lang}: {len(word_vectors)} vectors loaded")
+    if not vocab_ok(word_vectors, vec_path, "Aligned fastText", lang):
+        return None
     return word_vectors
 
 

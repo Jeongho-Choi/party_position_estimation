@@ -118,12 +118,13 @@ def main() -> None:
     )
 
     # Fuller party names per CHES id from the Party Facts crosswalk
-    link = pd.read_csv(
-        "/Users/jeonghochoi/Library/CloudStorage/Dropbox/Research_Project/"
-        "Common_data/output/master_party_link.csv",
-        usecols=["id_ches", "name", "name_english", "name_short"],
-        dtype=str,
-    ).dropna(subset=["id_ches"])
+    # The project copy of the crosswalk, the same file mk_root_data.R links
+    # with (was a hard-coded path into another project; pipeline review
+    # 2026-12-30).
+    import pyreadr
+    link = list(pyreadr.read_r(str(RAW / "master_party_link.rds")).values())[0]
+    link = (link[["id_ches", "name", "name_english", "name_short"]]
+            .astype("string").dropna(subset=["id_ches"]))
     link = link.assign(id_ches=link["id_ches"].str.split("|")).explode("id_ches")
     link["id_ches"] = pd.to_numeric(link["id_ches"], errors="coerce")
     # Crosswalk name fields are pipe-collapsed variant lists; split them so
@@ -138,7 +139,10 @@ def main() -> None:
 
     rows = []
     for _, u in unmatched.iterrows():
-        years = [int(float(y)) for y in str(u["electionyears"]).split("|")]
+        years = [int(float(y)) for y in str(u["electionyears"]).split("|")
+                 if y.strip() not in ("", "nan", "NA")]
+        if not years:  # no known election year (e.g. underivable wave supplement row)
+            continue
         ches_names = [u["party"]] + names_by_ches.get(u["id_ches"], [])
         current_ids = set()
         if pd.notna(u.get("id_manifesto")):
@@ -178,6 +182,9 @@ def main() -> None:
                     "ches_party_waves": waves_map.get(u["id_ches"], ""),
                 })
 
+    if not rows:
+        print("No candidates found; cmp_match_suggestions.csv not written.")
+        return
     out = pd.DataFrame(rows).sort_values(
         ["reason", "country", "ches_party", "missing_year", "rank"]
     )
@@ -185,7 +192,9 @@ def main() -> None:
     out.to_csv(out_path, index=False, encoding="utf-8-sig")
 
     n_covered = out.groupby(["id_ches", "missing_year"]).ngroups
-    n_total = sum(len(str(u["electionyears"]).split("|")) for _, u in unmatched.iterrows())
+    n_total = sum(len([y for y in str(u["electionyears"]).split("|")
+                       if y.strip() not in ("", "nan", "NA")])
+                  for _, u in unmatched.iterrows())
     print(f"Suggestions written to {out_path}")
     print(f"party-years with >=1 candidate: {n_covered} / {n_total}")
     print(f"high-confidence rows (score >= 0.85): {(out['name_score'] >= 0.85).sum()}")
