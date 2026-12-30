@@ -32,7 +32,6 @@ import logging
 import re
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 import stage3_grouped_cv as gcv

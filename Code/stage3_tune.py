@@ -72,7 +72,6 @@ ENGINE_CHUNKING = "fixed"
 CV_SPLITS = 5
 CV_REPEATS = 5
 RANDOM_STATE = 42
-N_FOLDS = CV_SPLITS * CV_REPEATS
 NB_RHO = 1.0 / (CV_SPLITS - 1)  # n_test / n_train for k-fold
 
 FINE_ALPHAS = np.logspace(-3, 5, 81)

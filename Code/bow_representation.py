@@ -6,9 +6,8 @@ CSV-only workflow with PyICU tokenization.
 #Package imports:
 from __future__ import annotations
 from pathlib import Path # cross-platform path handling
-from typing import Optional, Tuple
+from typing import Optional
 import os
-import sys
 import time
 import numpy as np
 import pandas as pd

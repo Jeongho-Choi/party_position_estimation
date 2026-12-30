@@ -55,7 +55,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -83,7 +83,6 @@ def stage3_dir(dataset: str) -> Path:
 CV_SPLITS = 5
 CV_REPEATS = 5
 RANDOM_STATE = 42
-N_FOLDS = CV_SPLITS * CV_REPEATS
 NB_RHO = 1.0 / (CV_SPLITS - 1)
 
 BASE_ALPHAS = np.logspace(-3, 3, 13)  # Stage-2 ridge grid

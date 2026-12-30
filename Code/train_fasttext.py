@@ -3,7 +3,6 @@
 # saves outputs as CSV files with X, y, and document IDs.
 
 from pathlib import Path # addressing file paths (good for handling / or \ differences)
-import sys
 from typing import Any, Optional # for type hinting
 
 import gc # Garbage collection (manage memory)
@@ -267,18 +266,9 @@ def main():
         "match_avg": match_avg,
     }
 
-    # Collect all languages across datasets
-    all_langs = []
-    for df in datasets.values():
-        if "language_norm" in df.columns:
-            langs = df["language_norm"].dropna().unique().tolist()
-        else:
-            langs = df["language"].astype(str).str.lower().dropna().unique().tolist()
-        all_langs.extend(langs)
-
     summary_rows = []  # Collect train/test counts for summary CSV
 
-    # Preload FastText models for all languages
+    # Main processing loop: dataset → language → method → target
     for dataset_name, dataset1 in datasets.items(): #items() returns (key, value) pairs from the dictionary
         if SAMPLE_SIZE is not None:
             dataset1 = dataset1.sample(n=SAMPLE_SIZE, random_state=0)

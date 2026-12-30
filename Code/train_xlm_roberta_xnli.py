@@ -15,16 +15,15 @@
 #   - "fixed": Fixed 256 tokens with stride 128 (50% overlap)
 #   - "quasi": Use quasi-sentences if available, fallback to fixed chunking
 #
-# Supports three pooling methods:
+# Supports two pooling methods (TF-IDF pooling retired 2026-07-11):
 #   - "mean": Average of all token embeddings
 #   - "cls": [CLS] token embedding only
-#   - "tfidf": TF-IDF weighted token embeddings (experimental)
 
 import sys
 sys.stdout.reconfigure(line_buffering=True)  # Flush stdout immediately
 
 from pathlib import Path
-from typing import Any, Optional, List, Dict, Tuple
+from typing import Optional, List, Tuple
 
 import gc
 import os
@@ -34,16 +33,13 @@ import torch
 
 
 from transformers import AutoModel, AutoTokenizer
-from sklearn.feature_extraction.text import TfidfVectorizer
 
 # ================================
 # PATH CONFIGURATION
 # ================================
 ROOT = Path(__file__).resolve().parent.parent
 MATCH_CLOSE_CSV = ROOT / "source_data" / "match_close.csv"
-MATCH_AVG_CSV = ROOT / "source_data" / "match_avg.csv"
 QUASI_SENTENCES_CSV = ROOT / "source_data" / "quasi_sentences.csv"
-QUASI_SUMMARY_CSV = ROOT / "source_data" / "quasi_sentences_summary.csv"
 CHES_CSV = ROOT / "source_data" / "ches_combine.csv"
 OUTPUT_DIR = ROOT / "rm" / "embedding" / "xlm_roberta_xnli"
 
@@ -71,9 +67,8 @@ STRIDE = 128          # Overlap between chunks (50%)
 BATCH_SIZE = 32       # Batch size for BERT inference
 L2_NORMALIZE = True   # Normalize vectors to unit length
 CHUNKING_MODES = ["fixed"]  # Chunking strategies
-# NOTE: TF-IDF pooling disabled - extremely slow for BERT embeddings (12+ hours per language).
-# Subword tokenization makes TF-IDF less effective than word-level embeddings anyway.
-# POOLING_METHODS = ["mean", "cls", "tfidf"]
+# TF-IDF pooling retired (type-level IDF weights do not fit token-level
+# contextual vectors; see CLAUDE.md section 4).
 POOLING_METHODS = ["mean", "cls"]  # Pooling methods
 SAMPLE_SIZE = None    # Set to int for testing with smaller data
 DEBUG = True          # Print debug information
@@ -193,60 +188,6 @@ def cls_pooling(hidden_states: torch.Tensor) -> torch.Tensor:
     return hidden_states[:, 0, :]
 
 
-def get_chunk_embeddings(
-    chunks: List[str],
-    model,
-    tokenizer,
-    pooling: str = "mean"
-) -> np.ndarray:
-    """
-    Get embeddings for text chunks using BERT.
-
-    Args:
-        chunks: List of text chunks
-        model: HuggingFace model
-        tokenizer: HuggingFace tokenizer
-        pooling: "mean" or "cls"
-
-    Returns:
-        Chunk embeddings (num_chunks, hidden_dim)
-    """
-    if not chunks:
-        return np.zeros((1, DIM), dtype=np.float32)
-
-    all_embeddings = []
-
-    # Process in batches
-    for i in range(0, len(chunks), BATCH_SIZE):
-        batch_chunks = chunks[i:i + BATCH_SIZE]
-
-        # Tokenize batch
-        inputs = tokenizer(
-            batch_chunks,
-            return_tensors="pt",
-            max_length=CHUNK_SIZE,
-            padding=True,
-            truncation=True
-        )
-        inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
-
-        # Get embeddings
-        with torch.no_grad():
-            outputs = model(**inputs)
-
-        hidden_states = outputs.last_hidden_state
-
-        # Apply pooling
-        if pooling == "cls":
-            batch_embeddings = cls_pooling(hidden_states)
-        else:  # mean
-            batch_embeddings = mean_pooling(hidden_states, inputs["attention_mask"])
-
-        all_embeddings.append(batch_embeddings.cpu().numpy())
-
-    return np.vstack(all_embeddings)
-
-
 def get_chunk_embeddings_both(
     chunks: List[str],
     model,
@@ -287,190 +228,6 @@ def get_chunk_embeddings_both(
     return np.vstack(all_mean), np.vstack(all_cls)
 
 
-def get_document_embedding(
-    text: str,
-    manifesto_id: str,
-    model,
-    tokenizer,
-    quasi_map: Optional[pd.DataFrame],
-    chunking_mode: str,
-    pooling: str
-) -> Tuple[np.ndarray, str]:
-    """
-    Get document embedding using specified chunking and pooling.
-
-    Args:
-        text: Full document text
-        manifesto_id: Document identifier
-        model: HuggingFace model
-        tokenizer: HuggingFace tokenizer
-        quasi_map: DataFrame with quasi-sentences (optional)
-        chunking_mode: "fixed" or "quasi"
-        pooling: "mean" or "cls"
-
-    Returns:
-        Tuple of (document embedding, actual chunking method used)
-    """
-    actual_method = chunking_mode
-
-    if chunking_mode == "quasi":
-        # Try to get quasi-sentences
-        quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_map)
-        if quasi_sentences:
-            chunks = quasi_sentences
-            actual_method = "quasi"
-        else:
-            # Fallback to fixed chunking
-            chunks = chunk_text_fixed(text, tokenizer)
-            actual_method = "fixed_fallback"
-    else:
-        # Fixed chunking
-        chunks = chunk_text_fixed(text, tokenizer)
-
-    # Get chunk embeddings
-    chunk_embeddings = get_chunk_embeddings(chunks, model, tokenizer, pooling)
-
-    # Average chunk embeddings to get document embedding
-    doc_embedding = np.mean(chunk_embeddings, axis=0)
-
-    return doc_embedding, actual_method
-
-
-def get_token_embeddings_cached(
-    texts: List[str],
-    manifesto_ids: List[str],
-    model,
-    tokenizer,
-    chunking_mode: str,
-    quasi_map: Optional[pd.DataFrame],
-) -> List[List[Tuple[List[str], np.ndarray, str]]]:
-    """
-    Get token-level embeddings for all documents (GPU inference, done ONCE).
-    Uses float16 to halve memory usage.
-
-    Returns a list (per document) of lists (per chunk) of tuples:
-        (tokens, hidden_states_fp16, chunk_text)
-    """
-    all_doc_chunks = []
-
-    for idx, (text, manifesto_id) in enumerate(zip(texts, manifesto_ids)):
-        doc_chunks = []
-
-        if not text or pd.isna(text):
-            all_doc_chunks.append(doc_chunks)
-            continue
-
-        # Get chunks based on chunking mode
-        if chunking_mode == "quasi":
-            quasi_sentences = get_quasi_sentences_for_doc(manifesto_id, quasi_map)
-            if quasi_sentences:
-                chunks = quasi_sentences
-            else:
-                chunks = chunk_text_fixed(text, tokenizer)
-        else:
-            chunks = chunk_text_fixed(text, tokenizer)
-
-        # Process chunks in batches for efficiency
-        for batch_start in range(0, len(chunks), BATCH_SIZE):
-            batch_chunks = chunks[batch_start:batch_start + BATCH_SIZE]
-
-            inputs = tokenizer(
-                batch_chunks,
-                return_tensors="pt",
-                max_length=CHUNK_SIZE,
-                padding=True,
-                truncation=True
-            )
-            inputs = {k: v.to(DEVICE) for k, v in inputs.items()}
-
-            with torch.no_grad():
-                outputs = model(**inputs)
-
-            # Process each item in the batch
-            for j in range(len(batch_chunks)):
-                hidden_states = outputs.last_hidden_state[j].cpu().numpy().astype(np.float16)
-                tokens = tokenizer.convert_ids_to_tokens(inputs["input_ids"][j].cpu().numpy())
-                doc_chunks.append((tokens, hidden_states, batch_chunks[j]))
-
-        all_doc_chunks.append(doc_chunks)
-
-        if DEBUG and (idx + 1) % 50 == 0:
-            print(f"    [tfidf cache] {idx + 1}/{len(texts)} docs processed (GPU)")
-
-    return all_doc_chunks
-
-
-def build_tfidf_from_cache(
-    cached_chunks: List[List[Tuple[List[str], np.ndarray, str]]],
-    texts: List[str],
-    tokenizer,
-    train_mask: np.ndarray,
-    debug_label: str = ""
-) -> np.ndarray:
-    """
-    Build TF-IDF weighted embeddings from cached token embeddings (CPU only).
-    """
-    doc_embeddings = np.zeros((len(texts), DIM), dtype=np.float32)
-
-    train_texts = [texts[i] for i in range(len(texts)) if train_mask[i]]
-
-    if not train_texts:
-        if DEBUG:
-            print(f"[tfidf]{debug_label} empty vocabulary on training data")
-        return doc_embeddings
-
-    tfidf = TfidfVectorizer(
-        analyzer='word',
-        tokenizer=lambda x: tokenizer.tokenize(x),
-        lowercase=False,
-        max_features=50000
-    )
-
-    try:
-        tfidf.fit(train_texts)
-    except ValueError:
-        if DEBUG:
-            print(f"[tfidf]{debug_label} failed to fit TF-IDF")
-        return doc_embeddings
-
-    vocab = tfidf.get_feature_names_out()
-
-    for idx, doc_chunks in enumerate(cached_chunks):
-        if not doc_chunks:
-            continue
-
-        chunk_embeddings = []
-
-        for tokens, hidden_states, chunk_text in doc_chunks:
-            try:
-                tfidf_vec = tfidf.transform([chunk_text]).toarray()[0]
-                token_to_weight = dict(zip(vocab, tfidf_vec))
-            except Exception:
-                token_to_weight = {}
-
-            weighted_sum = np.zeros(DIM, dtype=np.float32)
-            weight_total = 0.0
-            hs = hidden_states.astype(np.float32)  # upcast from fp16 for accumulation
-
-            for i, token in enumerate(tokens):
-                if token in ["<s>", "</s>", "<pad>"]:
-                    continue
-                weight = token_to_weight.get(token, 0.1)
-                weighted_sum += hs[i] * weight
-                weight_total += weight
-
-            if weight_total > 0:
-                chunk_embeddings.append(weighted_sum / weight_total)
-
-        if chunk_embeddings:
-            doc_embeddings[idx] = np.mean(chunk_embeddings, axis=0)
-
-    if L2_NORMALIZE:
-        doc_embeddings = l2_normalize(doc_embeddings)
-
-    return doc_embeddings
-
-
 def save_embedding_csv(out_prefix: Path, doc_ids: np.ndarray, y: np.ndarray, X: np.ndarray):
     """Save embeddings and labels to CSV files."""
     out_prefix.parent.mkdir(parents=True, exist_ok=True)
@@ -492,10 +249,10 @@ def main():
     Pipeline:
         1. Load model and tokenizer
         2. Load input data (manifestos, quasi-sentences, CHES)
-        3. For each dataset (match_close, match_avg):
+        3. For dataset match_close only:
            4. For each chunking mode (fixed, quasi):
               5. For each language:
-                 6. For each pooling method (mean, cls, tfidf):
+                 6. For each pooling method (mean, cls):
                     7. Generate document embeddings
                     8. For each CHES target:
                        9. Split into train/test
@@ -507,7 +264,6 @@ def main():
     # Load input data
     print("[XLM-RoBERTa] Loading data...")
     match_close = pd.read_csv(MATCH_CLOSE_CSV)
-    match_avg = pd.read_csv(MATCH_AVG_CSV)
     ches_df = pd.read_csv(CHES_CSV)
 
     # Load quasi-sentences if available (as a manifesto_id -> texts dict)
@@ -638,13 +394,6 @@ def main():
                     mean_embeddings = l2_normalize(mean_embeddings)
                     cls_embeddings = l2_normalize(cls_embeddings)
 
-                tfidf_cache = None
-                if "tfidf" in POOLING_METHODS:
-                    # ---- GPU pass 2: cache token embeddings for TF-IDF (one forward pass) ----
-                    print(f"  [XLM-RoBERTa] Caching token embeddings for TF-IDF...")
-                    tfidf_cache = get_token_embeddings_cached(
-                        texts, doc_ids, model, tokenizer, chunking_mode, quasi_map
-                    )
 
                 # ---- Save results for each pooling x target ----
                 pooling_map = {
@@ -668,13 +417,7 @@ def main():
                         train_mask = ~np.isnan(y)
                         test_mask = np.isnan(y)
 
-                        if pooling == "tfidf":
-                            doc_embeddings = build_tfidf_from_cache(
-                                tfidf_cache, texts, tokenizer, train_mask,
-                                debug_label=f" lang={lang} target={target}"
-                            )
-                        else:
-                            doc_embeddings = pooling_map[pooling]
+                        doc_embeddings = pooling_map[pooling]
 
                         X_train = doc_embeddings[train_mask]
                         y_train = y[train_mask]
@@ -719,9 +462,6 @@ def main():
                 marker.parent.mkdir(parents=True, exist_ok=True)
                 marker.touch()
 
-                # Free TF-IDF cache
-                if tfidf_cache is not None:
-                    del tfidf_cache
                 gc.collect()
 
                 # Clear GPU memory periodically

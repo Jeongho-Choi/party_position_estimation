@@ -473,15 +473,6 @@ def main():
         "match_avg": match_avg,
     }
 
-    # Collect all languages (for reference, not used in main loop)
-    all_langs = []
-    for df in datasets.values():
-        if "language_norm" in df.columns:
-            langs = df["language_norm"].dropna().unique().tolist()
-        else:
-            langs = df["language"].astype(str).str.lower().dropna().unique().tolist()
-        all_langs.extend(langs)
-
     summary_rows = []  # Collect train/test counts for summary CSV
 
     # Main processing loop: dataset → language → method → target

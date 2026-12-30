@@ -46,7 +46,6 @@ GPS question wording verified against the Feb-2020 codebook):
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import numpy as np

@@ -1354,3 +1354,15 @@ STAGE-3 DESIGN (to implement):
 - Open: pooled Stage-2 file order is unsorted (`predict_models.py`
   iterdir/glob) — check Argon listing order before sorting (may change
   pooled numbers).
+
+### 2026-12-30 (Claude, part 30) — dead-code removal (no output change)
+- Transformer scripts (`train_xlm_roberta*.py`, `train_manifestoberta.py`):
+  removed the retired TF-IDF pooling path (`get_token_embeddings_cached`,
+  `build_tfidf_from_cache`, the cache pass and branch) and two never-called
+  helpers (`get_chunk_embeddings`, `get_document_embedding`); ~800 lines.
+  Active path (`get_chunk_embeddings_both`, mean/cls) untouched.
+  XNLI script no longer loads the unused `match_avg.csv`.
+- Static scripts: removed the unused `all_langs` block (fasttext, wiki_fasttext,
+  glove_wiki). Unused imports/constants removed across Code/.
+- Kept on purpose: `L2_NORMALIZE` flag, `load_model(cache=...)` param (goes
+  with the shared-module refactor), `legacy_markers` in predict_models.py.
