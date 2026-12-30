@@ -1424,3 +1424,17 @@ STAGE-3 DESIGN (to implement):
   party-grouped folds (identical to grouped_cv for n = 924 targets), inner
   party-held-out validation for early stopping. Not executable locally (no
   torch): run the smoke test in the job header first.
+
+### 2026-12-30 (Claude, part 34) — local follow-ups to the review
+- `Code/stage3_external_grouped.py` -> validation/external_correlations_grouped.csv:
+  party-held-out external correlations + party-cluster bootstrap CIs
+  (old construction reproduced exactly; CHES-country r drops 0.00-0.03).
+- `Code/stage3_conformal_grouped.py` -> validation/conformal_grouped*.csv:
+  exported intervals cover 0.86-0.87 of new-party docs on flagship axes;
+  grouped recalibration (half-width ~+10-13%) restores 0.90; Mondrian by
+  east/west fixes east under-coverage.
+- validation/pooled_vs_language_units.csv: per-unit skill uses per-unit
+  dummy baselines; flagship RMSE pooled ~ per-language.
+- validation/grouped_contrasts_bh.csv: BH across targets (MB vs XLM-R 48->44,
+  MB vs XNLI 43->36, XNLI vs XLM-R 15->0).
+- Summary: Manuscript/LOCAL_ANALYSES_2026-12-30.md.
