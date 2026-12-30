@@ -6,7 +6,7 @@
 #   Downloads manifesto corpus and saves quasi-sentences separately (not merged).
 #   ONLY saves documents WITH annotations (true quasi-sentences).
 #   Documents WITHOUT annotations will use fixed chunking in Python (256 tokens).
-#   Output: source_data/quasi_sentences.csv
+#   Output: Data/Processed/quasi_sentences.csv
 ###############################################################################
 
 #########################################
@@ -74,7 +74,7 @@ iconv_utf8 <- function(x, label) {
 #########################################
 # 2. Load manifesto data
 #########################################
-manifesto_data <- import(here("source_data", "MPDataset_MPDS2025a.csv"))
+manifesto_data <- import(here("Data", "Raw", "MPDataset_MPDS2025a.csv"))
 manifesto_data <- manifesto_data %>%
   rename(edate_raw = edate) %>%
   mutate(id = paste0(party, "_", date),
@@ -106,14 +106,14 @@ manifesto_data <- manifesto_data %>%
 #########################################
 # 3. Download quasi-sentences from API
 #########################################
-mp_setapikey(here("source_data", "manifesto_apikey.txt"))
+mp_setapikey(here("Data", "Raw", "manifesto_apikey.txt"))
 # Set TRUE to re-download all quasi corpora from the API (same flag semantics
 # as mk_root_data.R; previously a refresh required deleting the cache dir).
 force_refresh <- FALSE
 # Cache keyed to the CMP dataset version (same policy as mk_root_data.R);
 # must match the MPDataset CSV read above.
 CMP_VERSION <- "MPDS2025a"
-cache_dir <- here("rm", "cached_manifesto_quasi", CMP_VERSION)
+cache_dir <- here("Data", "Processed", "rm", "cached_manifesto_quasi", CMP_VERSION)
 dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
 
 countries <- unique(manifesto_data$countryname)
@@ -227,7 +227,7 @@ quasi_sentences_filtered <- quasi_sentences_filtered %>%
 # Save main quasi-sentences file (only annotated documents)
 write.csv(
   quasi_sentences_filtered,
-  here("source_data", "quasi_sentences.csv"),
+  here("Data", "Processed", "quasi_sentences.csv"),
   row.names = FALSE,
   fileEncoding = "UTF-8"
 )
@@ -235,13 +235,13 @@ write.csv(
 # Save annotation summary for Python to check which manifestos have quasi-sentences
 write.csv(
   annotation_summary,
-  here("source_data", "quasi_sentences_summary.csv"),
+  here("Data", "Processed", "quasi_sentences_summary.csv"),
   row.names = FALSE,
   fileEncoding = "UTF-8"
 )
 
 cat("\n=== Output Files ===\n")
-cat("1. source_data/quasi_sentences.csv - Quasi-sentences (annotated docs only)\n")
-cat("2. source_data/quasi_sentences_summary.csv - Summary per manifesto\n")
+cat("1. Data/Processed/quasi_sentences.csv - Quasi-sentences (annotated docs only)\n")
+cat("2. Data/Processed/quasi_sentences_summary.csv - Summary per manifesto\n")
 cat("\nNote: Documents without quasi-sentences will use fixed 256-token chunking in Python.\n")
 cat("\nDone!\n")

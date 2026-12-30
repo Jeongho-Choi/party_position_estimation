@@ -1,19 +1,18 @@
 #!/bin/bash
 #$ -cwd
-#$ -N stage3_final
+#$ -N stage3_tune
 #$ -j y
 #$ -pe smp 16
 #$ -l h_rt=120:00:00
 #$ -M jchoi34@uiowa.edu
 #$ -m ea
 
-# Stage-3 final export job (CPU): OOF predictions, conformal intervals,
-# refit on all labeled docs, prediction export for every doc with features.
-# Run AFTER run_stage3_tune.job (needs rm/stage3/tuned_params.json) and
-# after the feature addendum GPU job (zero-label-language test features).
+# Stage-3 tuning job (CPU): nested-CV hyperparameter tuning for the
+# per-target winners in Data/Processed/rm/stage3/selection.csv (produced locally by
+# Code/stage3_select.py — sync it to the cluster together with the code).
 #
 # Optional overrides at submit time (use '+' for commas, translated below):
-#   qsub -v TARGETS="lrgen+lrecon" argon_job/run_stage3_final.job
+#   qsub -v TARGETS="lrgen+lrecon",DATASET=match_close Code/argon_job/run_stage3_tune.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
@@ -36,17 +35,14 @@ TARGETS=${TARGETS:-all}
 TARGETS=${TARGETS//+/,}   # qsub -v treats commas as variable separators
 DATASET=${DATASET:-match_close}
 N_JOBS=${N_JOBS:--1}
-CONFORMAL_ALPHA=${CONFORMAL_ALPHA:-0.10}
 
-echo "=== stage3_final job configuration ==="
+echo "=== stage3_tune job configuration ==="
 echo "TARGETS=${TARGETS}"
 echo "DATASET=${DATASET}"
 echo "N_JOBS=${N_JOBS}"
-echo "CONFORMAL_ALPHA=${CONFORMAL_ALPHA}"
-echo "======================================"
+echo "====================================="
 
-python Code/stage3_final.py \
+python Code/stage3_tune.py \
   --targets "${TARGETS}" \
   --dataset "${DATASET}" \
-  --n-jobs "${N_JOBS}" \
-  --conformal-alpha "${CONFORMAL_ALPHA}"
+  --n-jobs "${N_JOBS}"

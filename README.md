@@ -1,3 +1,25 @@
+# Project guide
+
+| Folder | What goes here |
+| --- | --- |
+| `Manuscript/` | The manuscript and appendix being edited (`draft_v1.qmd`, companion, `assets/`, `lit/`). Earlier versions go to `Manuscript/Archive/`. |
+| `Data/` | `Raw/` holds original data, unchanged. `Processed/` holds derived files; `Processed/rm/` holds generated features, predictions and Stage-3 outputs. |
+| `Code/` | Scripts in use (run order below). `Code/argon_job/` holds the Argon jobs; `Code/paths.py` defines every data folder. Earlier versions go to `Code/Archive/`. |
+| `Presentation/` | Slides, posters and talks. |
+| `Submission/` | One folder per journal, such as `Submission/CPS/`. |
+| `Legacy/` | Older files that have not been sorted yet. |
+
+Any file name works. When you save a new version, move the previous one to `Archive/`.
+
+## Submitting
+
+Before submitting, create `Submission/<journal>/` with the exact files sent: manuscript, appendix and cover letter.
+Put the matching analysis in `Submission/<journal>/Replication/` (`Code/`, `Data/`, `README.md`).
+Do not change these files afterwards. Add the decision letter when it arrives, and keep the folder after a rejection.
+For a revision at the same journal, use a subfolder such as `Submission/CPS/R1/`.
+
+---
+
 # Estimating Party Positions from Manifesto Text
 
 **Author:** Jeongho Choi **Design:** Supervised text scaling — learn the mapping from party manifestos (CMP) to expert-survey positions (CHES), then predict positions for unlabeled parties.
@@ -53,9 +75,9 @@ match_avg (waves averaged) — every downstream stage runs on both.
 
 `mk_root_data.R` exports CHES parties that could not be attached to a manifesto — currently 461 (174 `no_cmp_link`: crosswalk has no CMP id; 5 `link_removed_manual`: every link the party had was hand-removed as erroneous or unidentifiable; 282 `year_mismatch`: no code of the party has a manifesto for the evaluated election year, \~50 of them 2024-only CMP release lag):
 
-1.  Read `source_data/cmp_unmatched_ches_parties.csv` (who is missing and why).
-2.  Consult `source_data/cmp_match_suggestions.csv` — ranked CMP-code candidates from `Code/suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
-3.  Approve a link by adding a row to `source_data/cmp_unmatched_fix_direct.csv` (`ches_party_id`, `connected_cmp_id`, optional `year_from`/`year_to` for party code changes, e.g. NEOS: LIF-era code → 42430 from 2013).
+1.  Read `Data/Processed/cmp_unmatched_ches_parties.csv` (who is missing and why).
+2.  Consult `Data/Processed/cmp_match_suggestions.csv` — ranked CMP-code candidates from `Code/suggest_cmp_matches.py` (849 suggestions, 135 high-confidence name matches). **Name similarity alone is never sufficient**: CHES dates each evaluation to the most recent national election, so a party founded between elections carries a pre-founding electionyear that can never match its own manifesto — a high-score candidate there is a different party or a name coincidence. Use the temporal-sanity columns (`candidate_manifesto_years`, `ches_party_waves`) and decide per row: `accept_direct` (same party, same code) / `accept_lineage` (predecessor–successor code — substantive call, e.g. NEOS ← LIF) / `reject`.
+3.  Approve a link by adding a row to `Data/Raw/cmp_unmatched_fix_direct.csv` (`ches_party_id`, `connected_cmp_id`, optional `year_from`/`year_to` for party code changes, e.g. NEOS: LIF-era code → 42430 from 2013).
 4.  Re-run `mk_root_data.R` — fixes are applied automatically and the unmatched list is re-exported.
 
 ## Stage 1 — Text representation (23 representations, 4 tiers)
@@ -133,7 +155,7 @@ All scale-sensitive models run inside `StandardScaler` pipelines (fit per CV fol
                                        #   model_feature_method_summary.csv
 ```
 
-Feature generation (Stage 1) and the Stage-2 comparison run on Argon (SGE): `qsub argon_job/run_*.job` (BERT jobs need the GPU queue; see CLAUDE.md §8 for resources).
+Feature generation (Stage 1) and the Stage-2 comparison run on Argon (SGE): `qsub Code/argon_job/run_*.job` (BERT jobs need the GPU queue; see CLAUDE.md §8 for resources).
 
 **Argon locale note:** macOS Terminal sends `LC_CTYPE="UTF-8"` over SSH, which is not a valid Linux locale — SGE's perl-based submission verifier then rejects every `qsub` with `JSV stderr: perl: warning: Setting locale failed`. Fix once per session (or add to Argon's `~/.bashrc`):
 
@@ -142,14 +164,14 @@ export LC_ALL=en_US.UTF-8
 export LANG=en_US.UTF-8
 ```
 
-## Required inputs (`source_data/`)
+## Required inputs (`Data/`)
 
 -   `MPDataset_MPDS2025a.csv` — CMP manifesto dataset
 -   `ches/` — raw CHES files (1999-2024 trend + wave CSVs)
 -   `master_party_link.rds` — PartyFacts crosswalk (built by `party_link.R` in `Research_Project/Common_data`; copy here to refresh)
 -   `manifesto_apikey.txt` — Manifesto API key (never commit)
 
-Everything else in `source_data/` is generated by the pipeline.
+Everything else in `Data/` is generated by the pipeline.
 
 ## Setup
 
@@ -165,9 +187,9 @@ R packages are loaded via `pacman::p_load` at the top of each R script.
 
 ```         
 Code/         all pipeline scripts (R prep + Python features/models)
-argon_job/    SGE job scripts for the Argon HPC cluster
-source_data/  inputs + generated root data (gitignored)
-rm/           feature matrices, caches, model outputs (gitignored)
+Code/argon_job/    SGE job scripts for the Argon HPC cluster
+Data/  inputs + generated root data (gitignored)
+Data/Processed/rm/           feature matrices, caches, model outputs (gitignored)
 CLAUDE.md     operational contract: active settings, policies, changelog
 ```
 

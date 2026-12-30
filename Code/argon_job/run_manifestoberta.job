@@ -36,7 +36,7 @@ nvidia-smi
 echo "======================="
 
 # Stage-3 feature addendum: submit with
-#   qsub -v PPE_INCLUDE_UNLABELED_LANGS=1 argon_job/run_manifestoberta.job
+#   qsub -v PPE_INCLUDE_UNLABELED_LANGS=1 Code/argon_job/run_manifestoberta.job
 # to also embed zero-label languages (test-only features). Labeled languages
 # are skipped via their .complete resume markers, so the addendum run is small.
 export PPE_INCLUDE_UNLABELED_LANGS=${PPE_INCLUDE_UNLABELED_LANGS:-0}

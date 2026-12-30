@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build source_data/external/benchmark_links.csv for stage3_validate's
+"""Build Data/Processed/benchmark_links.csv for stage3_validate's
 external module from the PartyFacts crosswalk + benchmark raw files.
 
-Inputs (source_data/external/raw/):
+Inputs (Data/Raw/external/):
   partyfacts-external-parties.csv  (public download, partyfacts.herokuapp.com)
   gps_party.tab                    (Global Party Survey, party-level V2.1,
                                     Harvard Dataverse doi:10.7910/DVN/WMGTNS)
@@ -50,10 +50,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from paths import RAW, PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "source_data" / "external" / "raw"
-OUT = ROOT / "source_data" / "external" / "benchmark_links.csv"
+EXT_RAW = RAW / "external"
+OUT = PROCESSED / "benchmark_links.csv"
 
 ANCHOR_YEAR = 2019          # GPS fieldwork Nov-Dec 2019
 YEAR_WINDOW = 6             # max |electionyear - anchor| for a match
@@ -83,12 +84,12 @@ def unique_map(df: pd.DataFrame, key: str, val: str, label: str) -> pd.Series:
 
 
 def main() -> None:
-    pf = pd.read_csv(RAW / "partyfacts-external-parties.csv", low_memory=False)
-    pw = pd.read_csv(ROOT / "rm/stage3/predictions_wide.csv",
+    pf = pd.read_csv(EXT_RAW / "partyfacts-external-parties.csv", low_memory=False)
+    pw = pd.read_csv(RM / "stage3/predictions_wide.csv",
                      usecols=["manifesto_id", "countryname", "electionyear"])
     pw["cmp_party"] = pd.to_numeric(
         pw.manifesto_id.str.split("_").str[0], errors="coerce")
-    oof = pd.read_csv(ROOT / "rm/stage3/oof_predictions.csv",
+    oof = pd.read_csv(RM / "stage3/oof_predictions.csv",
                       usecols=["manifesto_id", "countryname"])
     ches_countries = set(oof.countryname)
     pw["group"] = np.where(pw.countryname.isin(ches_countries),
@@ -102,7 +103,7 @@ def main() -> None:
     rows = []
 
     # ---- GPS (cross-section ~2019): one manifesto per GPS party ----------
-    gps_path = RAW / "gps_party.tab"
+    gps_path = EXT_RAW / "gps_party.tab"
     if gps_path.exists():
         gps = pd.read_csv(gps_path, sep="\t", low_memory=False)
         gpf = pf[pf.dataset_key == "gps"].copy()
@@ -147,8 +148,8 @@ def main() -> None:
     ]
     vp_cols = {"v2paid", "year"} | {c for c, _, _ in VP_PAIRS}
     vp = None
-    rds = sorted(RAW.glob("**/V-Dem-CPD-Party*.rds"))
-    csvs = sorted(RAW.glob("vparty*.csv")) + sorted(RAW.glob("V-Dem*.csv"))
+    rds = sorted(EXT_RAW.glob("**/V-Dem-CPD-Party*.rds"))
+    csvs = sorted(EXT_RAW.glob("vparty*.csv")) + sorted(EXT_RAW.glob("V-Dem*.csv"))
     if rds:
         import pyreadr
         vp = list(pyreadr.read_r(str(rds[0])).values())[0]
@@ -191,10 +192,10 @@ def main() -> None:
         print("V-Party raw file missing — GPS-only links written. "
               "Download the country-party-date file (R .rds or CSV) from "
               "https://v-dem.net/data/v-party-dataset/ into "
-              "source_data/external/raw/ and rerun.")
+              "Data/Raw/external/ and rerun.")
 
     # ---- CHES Latin America 2020 (same instrument, held-out region) -------
-    la_path = RAW / "ches_la_2020_aggregate.csv"
+    la_path = EXT_RAW / "ches_la_2020_aggregate.csv"
     if la_path.exists():
         import re
         import unicodedata
@@ -208,7 +209,7 @@ def main() -> None:
             return re.sub(r"[^a-z0-9 ]", "", s.lower()).strip()
 
         la = pd.read_csv(la_path, encoding="latin-1")
-        mp = pd.read_csv(ROOT / "source_data/MPDataset_MPDS2025a.csv",
+        mp = pd.read_csv(RAW / "MPDataset_MPDS2025a.csv",
                          low_memory=False,
                          usecols=["countryname", "partyname",
                                   "partyabbrev", "party"])
@@ -242,7 +243,7 @@ def main() -> None:
         d = d.sort_values("ydist").drop_duplicates("la_id", keep="first")
         laz = la.set_index("party_id")
         targets73 = set(pd.read_csv(
-            ROOT / "rm/stage3/selection.csv").target_ches)
+            RM / "stage3/selection.csv").target_ches)
         shared = [c for c in la.columns if c in targets73]
         print(f"CHES-LA: {len(hi)} high-confidence party matches, "
               f"{len(d)} manifesto pairs, {len(shared)} shared targets")

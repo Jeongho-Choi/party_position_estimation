@@ -10,13 +10,13 @@
 #
 # Usage (on Argon, from the project root):
 #   export LC_ALL=en_US.UTF-8; export LANG=en_US.UTF-8
-#   bash argon_job/submit_split.sh
+#   bash Code/argon_job/submit_split.sh
 set -u
 # Multi-value MODELS use "+" (qsub -v splits on commas); the job translates "+" back to ",".
 # Superseded for gap-filling by resubmit_missing.sh.
 
-JOB=argon_job/run_predict_models.job
-BASE=rm/prediction/split
+JOB=Code/argon_job/run_predict_models.job
+BASE=Data/Processed/rm/prediction/split
 
 FEATURES="fasttext wiki_fasttext wiki_glove aligned_fasttext alc_fasttext alc_glove xlm_roberta manifestoberta bow_country_count bow_country_relfreq bow_country_tfidf bow_language_count bow_language_relfreq bow_language_tfidf"
 

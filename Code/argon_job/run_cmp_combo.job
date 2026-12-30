@@ -8,9 +8,9 @@
 #$ -m ea
 
 # CMP category shares + RILE beside ManifestoBERTa, party-grouped CV
-# (Dec 17). CPU only. Resumable. Writes rm/stage3/cmp_combo_*.csv.
-#   qsub argon_job/run_cmp_combo.job
-#   qsub -v TARGETS=lrgen+lrecon+galtan argon_job/run_cmp_combo.job
+# (Dec 17). CPU only. Resumable. Writes Data/Processed/rm/stage3/cmp_combo_*.csv.
+#   qsub Code/argon_job/run_cmp_combo.job
+#   qsub -v TARGETS=lrgen+lrecon+galtan Code/argon_job/run_cmp_combo.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8

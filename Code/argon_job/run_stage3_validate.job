@@ -8,12 +8,12 @@
 #$ -m ea
 
 # Stage-3 validation job (CPU): leave-one-country-out + temporal holdout
-# (+ external benchmark correlations when source_data/external/
-# benchmark_links.csv exists). Needs rm/stage3/selection.csv and, for the
-# external module, rm/stage3/predictions_long.csv from stage3_final.py.
+# (+ external benchmark correlations when Data/Processed/ (benchmark_links.csv) and Data/Raw/external/
+# benchmark_links.csv exists). Needs Data/Processed/rm/stage3/selection.csv and, for the
+# external module, Data/Processed/rm/stage3/predictions_long.csv from stage3_final.py.
 #
 # Optional overrides at submit time (use '+' for commas, translated below):
-#   qsub -v MODULES="loco+temporal",TARGETS="lrgen+lrecon" argon_job/run_stage3_validate.job
+#   qsub -v MODULES="loco+temporal",TARGETS="lrgen+lrecon" Code/argon_job/run_stage3_validate.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8

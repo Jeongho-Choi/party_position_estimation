@@ -14,6 +14,7 @@ import pandas as pd
 import scipy.sparse as sp
 from icu import BreakIterator, Locale
 from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 
 def log(msg: str) -> None:
@@ -83,8 +84,8 @@ def save_dense_csv(
 def main() -> None:
     log("bow_representation starting")
     root = get_project_root()
-    source = root / "source_data"
-    output_dir = root / "rm" / "bow"
+    source = PROCESSED
+    output_dir = RM / "bow"
     match_close_csv = source / "match_close.csv"
     match_avg_csv = source / "match_avg.csv"
     ches_csv = source / "ches_combine.csv"

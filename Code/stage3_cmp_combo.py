@@ -16,11 +16,11 @@ ManifestoBERTa-only row reproduces grouped_cv_results.csv:
 The embedding+cmp vs embedding contrast is written as a paired row with the
 NB-corrected test (contrast "cmp_added_grouped").
 
-Inputs: rm/embedding/manifestoberta/<dataset>/fixed/<lang>/mean/... (Argon),
-        source_data/MPDataset_MPDS2025a.csv, source_data/<dataset>.csv
+Inputs: Data/Processed/rm/embedding/manifestoberta/<dataset>/fixed/<lang>/mean/... (Argon),
+        Data/Raw/MPDataset_MPDS2025a.csv, Data/Processed/<dataset>.csv
 Outputs (new files, resumable):
-  rm/stage3/cmp_combo_results.csv
-  rm/stage3/cmp_combo_pairs.csv
+  Data/Processed/rm/stage3/cmp_combo_results.csv
+  Data/Processed/rm/stage3/cmp_combo_pairs.csv
 
 Run from the project root, next to Code/stage3_grouped_cv.py:
   python Code/stage3_cmp_combo.py --targets all
@@ -35,16 +35,17 @@ from pathlib import Path
 import pandas as pd
 
 import stage3_grouped_cv as gcv
+from paths import RAW, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("cmp_combo")
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
-    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
+    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
     tuned_params.json never mix datasets."""
-    base = PROJECT_DIR / "rm" / "stage3"
+    base = RM / "stage3"
     return base if dataset == "match_close" else base / dataset
 
 
@@ -85,12 +86,11 @@ def main() -> None:
                    choices=["match_close", "match_avg"])
     p.add_argument("--targets", default="all")
     p.add_argument("--selection-csv",
-                   default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
-    p.add_argument("--cmp-csv", default=str(PROJECT_DIR / "source_data"
-                                            / "MPDataset_MPDS2025a.csv"))
+                   default=str(RM / "stage3" / "selection.csv"))
+    p.add_argument("--cmp-csv", default=str(RAW / "MPDataset_MPDS2025a.csv"))
     p.add_argument("--feature-root", default=str(gcv.FEATURE_ROOT))
     p.add_argument("--out-dir", default=None,
-                   help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
+                   help="Default: Data/Processed/rm/stage3 for match_close, Data/Processed/rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     p.add_argument("--n-jobs", type=int, default=-1)
     p.add_argument("--log-level", default="INFO")
     a = p.parse_args()

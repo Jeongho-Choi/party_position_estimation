@@ -18,15 +18,16 @@ from icu import BreakIterator, Locale
 
 import ssl
 import certifi
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
 
 #Directory paths
 ROOT = Path(__file__).resolve().parent.parent
-MATCH_CLOSE_CSV = ROOT / "source_data" / "match_close.csv"
-MATCH_AVG_CSV = ROOT / "source_data" / "match_avg.csv"
-CHES_CSV = ROOT / "source_data" / "ches_combine.csv" 
-OUTPUT_DIR = ROOT / "rm" / "embedding" / "fasttext"
+MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
+MATCH_AVG_CSV = PROCESSED / "match_avg.csv"
+CHES_CSV = PROCESSED / "ches_combine.csv" 
+OUTPUT_DIR = RM / "embedding" / "fasttext"
 MODEL_DIR = OUTPUT_DIR / "pre_trained_models"
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True) # Create output directory if it doesn't exist, including parent directories

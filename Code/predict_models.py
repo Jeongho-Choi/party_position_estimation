@@ -46,6 +46,7 @@ from sklearn.model_selection import RepeatedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import LinearSVR, SVR
+from paths import PROCESSED  # Data/Raw, Data/Processed, Data/Processed/rm
 try:
     from xgboost import XGBRegressor
 except ImportError:  # pragma: no cover - runtime environment dependent
@@ -78,20 +79,20 @@ class ModelSpec:
 # - alc_*             = contextual (ALC) versions of the wiki pair
 # - xlm_roberta       = XLM-R-large frozen; manifestoberta = its CMP-fine-tuned sibling
 FEATURE_TYPES = {
-    "fasttext": {"base_dir": "rm/embedding/fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "wiki_fasttext": {"base_dir": "rm/embedding/wiki_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "wiki_glove": {"base_dir": "rm/embedding/wiki_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "aligned_fasttext": {"base_dir": "rm/embedding/aligned_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "alc_fasttext": {"base_dir": "rm/embedding/alc_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "alc_glove": {"base_dir": "rm/embedding/alc_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
-    "xlm_roberta": {"base_dir": "rm/embedding/xlm_roberta", "methods": ["mean", "cls"], "path_schema": "bert"},
-    "manifestoberta": {"base_dir": "rm/embedding/manifestoberta", "methods": ["mean", "cls"], "path_schema": "bert"},
-    "bow_country_count": {"base_dir": "rm/bow/country", "methods": ["count"], "path_schema": "bow"},
-    "bow_country_relfreq": {"base_dir": "rm/bow/country", "methods": ["relfreq"], "path_schema": "bow"},
-    "bow_country_tfidf": {"base_dir": "rm/bow/country", "methods": ["tfidf"], "path_schema": "bow"},
-    "bow_language_count": {"base_dir": "rm/bow/language", "methods": ["count"], "path_schema": "bow"},
-    "bow_language_relfreq": {"base_dir": "rm/bow/language", "methods": ["relfreq"], "path_schema": "bow"},
-    "bow_language_tfidf": {"base_dir": "rm/bow/language", "methods": ["tfidf"], "path_schema": "bow"},
+    "fasttext": {"base_dir": "Data/Processed/rm/embedding/fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "wiki_fasttext": {"base_dir": "Data/Processed/rm/embedding/wiki_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "wiki_glove": {"base_dir": "Data/Processed/rm/embedding/wiki_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "aligned_fasttext": {"base_dir": "Data/Processed/rm/embedding/aligned_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "alc_fasttext": {"base_dir": "Data/Processed/rm/embedding/alc_fasttext", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "alc_glove": {"base_dir": "Data/Processed/rm/embedding/alc_glove", "methods": ["mean", "tfidf"], "path_schema": "embedding"},
+    "xlm_roberta": {"base_dir": "Data/Processed/rm/embedding/xlm_roberta", "methods": ["mean", "cls"], "path_schema": "bert"},
+    "manifestoberta": {"base_dir": "Data/Processed/rm/embedding/manifestoberta", "methods": ["mean", "cls"], "path_schema": "bert"},
+    "bow_country_count": {"base_dir": "Data/Processed/rm/bow/country", "methods": ["count"], "path_schema": "bow"},
+    "bow_country_relfreq": {"base_dir": "Data/Processed/rm/bow/country", "methods": ["relfreq"], "path_schema": "bow"},
+    "bow_country_tfidf": {"base_dir": "Data/Processed/rm/bow/country", "methods": ["tfidf"], "path_schema": "bow"},
+    "bow_language_count": {"base_dir": "Data/Processed/rm/bow/language", "methods": ["count"], "path_schema": "bow"},
+    "bow_language_relfreq": {"base_dir": "Data/Processed/rm/bow/language", "methods": ["relfreq"], "path_schema": "bow"},
+    "bow_language_tfidf": {"base_dir": "Data/Processed/rm/bow/language", "methods": ["tfidf"], "path_schema": "bow"},
 }
 
 DATASETS = ["match_close", "match_avg"]
@@ -498,7 +499,7 @@ def load_country_maps(project_dir: Path) -> Dict[str, Dict[str, str]]:
     """
     maps: Dict[str, Dict[str, str]] = {}
     for dataset in DATASETS:
-        csv_path = project_dir / "source_data" / f"{dataset}.csv"
+        csv_path = PROCESSED / f"{dataset}.csv"
         if not csv_path.exists():
             logging.getLogger(__name__).warning(
                 "Country map source missing (%s); country-level candidates "
@@ -606,8 +607,8 @@ def discover_bow_files(base_dir: Path, dataset: str, method: str) -> List[Dict]:
     Discover BoW train pairs and optional test label files.
 
     Handles both split modes:
-    - country: rm/bow/country/{dataset}/{country}/train_data_{target}_{lang}.x.csv
-    - language: rm/bow/language/{dataset}/{lang}/train_data_{target}_{lang}.x.csv
+    - country: Data/Processed/rm/bow/country/{dataset}/{country}/train_data_{target}_{lang}.x.csv
+    - language: Data/Processed/rm/bow/language/{dataset}/{lang}/train_data_{target}_{lang}.x.csv
 
     File naming: train_data_{target}_{lang}[_tfidf].x.csv
     """
@@ -755,7 +756,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Multi-model CV comparison for party position estimation")
     parser.add_argument("--feature-type", type=str, choices=list(FEATURE_TYPES.keys()) + ["all"], default="all")
     parser.add_argument("--models", type=str, default="all", help="Comma-separated model names or 'all'")
-    parser.add_argument("--output-dir", type=str, default="rm/prediction/models")
+    parser.add_argument("--output-dir", type=str, default="Data/Processed/rm/prediction/models")
     parser.add_argument(
         "--group-modes", type=str, default="language,country,pooled",
         help="Comma-separated training-unit modes (axis B): language, "

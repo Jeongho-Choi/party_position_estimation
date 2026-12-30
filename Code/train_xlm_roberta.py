@@ -24,16 +24,17 @@ import torch
 
 
 from transformers import AutoModel, AutoTokenizer
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 # ================================
 # PATH CONFIGURATION
 # ================================
 ROOT = Path(__file__).resolve().parent.parent
-MATCH_CLOSE_CSV = ROOT / "source_data" / "match_close.csv"
-MATCH_AVG_CSV = ROOT / "source_data" / "match_avg.csv"
-QUASI_SENTENCES_CSV = ROOT / "source_data" / "quasi_sentences.csv"
-CHES_CSV = ROOT / "source_data" / "ches_combine.csv"
-OUTPUT_DIR = ROOT / "rm" / "embedding" / "xlm_roberta"
+MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
+MATCH_AVG_CSV = PROCESSED / "match_avg.csv"
+QUASI_SENTENCES_CSV = PROCESSED / "quasi_sentences.csv"
+CHES_CSV = PROCESSED / "ches_combine.csv"
+OUTPUT_DIR = RM / "embedding" / "xlm_roberta"
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 

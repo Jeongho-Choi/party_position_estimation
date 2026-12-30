@@ -42,10 +42,10 @@ across CMP code changes; falls back to the CMP code prefix of manifesto_id
 for rows without a CHES id (none among labeled docs, but kept for safety).
 
 Outputs (per-row append + resume, like stage3_tune):
-  rm/stage3/grouped_cv_results.csv   one row per evaluated cell
-  rm/stage3/grouped_cv_pairs.csv     paired contrasts with NB tests
-  rm/stage3/grouped_reshuffle.csv    reshuffle audit rows
-  rm/stage3/grouped_oof_{feature}.csv  per-document grouped OOF (long)
+  Data/Processed/rm/stage3/grouped_cv_results.csv   one row per evaluated cell
+  Data/Processed/rm/stage3/grouped_cv_pairs.csv     paired contrasts with NB tests
+  Data/Processed/rm/stage3/grouped_reshuffle.csv    reshuffle audit rows
+  Data/Processed/rm/stage3/grouped_oof_{feature}.csv  per-document grouped OOF (long)
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ from sklearn.linear_model import RidgeCV
 from sklearn.model_selection import RepeatedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("grouped_cv")
 
@@ -73,10 +74,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
-    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
+    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
     tuned_params.json never mix datasets."""
-    base = PROJECT_DIR / "rm" / "stage3"
+    base = RM / "stage3"
     return base if dataset == "match_close" else base / dataset
 
 
@@ -86,7 +87,7 @@ RANDOM_STATE = 42
 NB_RHO = 1.0 / (CV_SPLITS - 1)
 
 BASE_ALPHAS = np.logspace(-3, 3, 13)  # Stage-2 ridge grid
-FEATURE_ROOT = PROJECT_DIR / "rm" / "embedding"  # --feature-root override
+FEATURE_ROOT = RM / "embedding"  # --feature-root override
 FLAGSHIP = ["lrgen", "lrecon", "galtan", "eu_position", "immigrate_policy"]
 MIN_PARTIES = 10   # a per-cell grouped 5-fold needs enough groups
 MIN_TRAIN = 15     # Stage-2 screen
@@ -165,7 +166,7 @@ def eval_on_folds(model, X: np.ndarray, y: np.ndarray,
 
 def load_party_map(dataset: str) -> Dict[str, str]:
     """manifesto_id -> party group key (CHES id; CMP-prefix fallback)."""
-    path = PROJECT_DIR / "source_data" / f"{dataset}.csv"
+    path = PROCESSED / f"{dataset}.csv"
     df = pd.read_csv(path, usecols=["manifesto_id", "id_ches"],
                      low_memory=False)
     out: Dict[str, str] = {}
@@ -564,10 +565,10 @@ def main() -> None:
     parser.add_argument("--modules", default="pooled,percell,reshuffle")
     parser.add_argument("--targets", default="all")
     parser.add_argument("--selection-csv",
-                        default=str(PROJECT_DIR / "rm" / "stage3"
+                        default=str(RM / "stage3"
                                     / "selection.csv"))
     parser.add_argument("--out-dir", default=None,
-                        help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
+                        help="Default: Data/Processed/rm/stage3 for match_close, Data/Processed/rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     parser.add_argument("--n-perms", type=int, default=10)
     parser.add_argument("--feature-root",
                         default=str(FEATURE_ROOT),

@@ -2,7 +2,7 @@
 Stage 3, step 3 — nested-CV hyperparameter tuning of the selected combos.
 
 Scope (design 2026-07-28, CLAUDE.md part 25): tuning runs ONLY for the
-per-target winners chosen by stage3_select.py (rm/stage3/selection.csv) on
+per-target winners chosen by stage3_select.py (Data/Processed/rm/stage3/selection.csv) on
 the default engine manifestoberta x pooled x fixed (match_close primary).
 
 Protocol:
@@ -25,13 +25,13 @@ Protocol:
   chosen_alpha diagnostic).
 
 Inputs:
-- rm/stage3/selection.csv (from stage3_select.py; sync to Argon with code)
-- rm/embedding/manifestoberta/{dataset}/fixed/{lang}/{pooling}/train_data_*
+- Data/Processed/rm/stage3/selection.csv (from stage3_select.py; sync to Argon with code)
+- Data/Processed/rm/embedding/manifestoberta/{dataset}/fixed/{lang}/{pooling}/train_data_*
 
 Outputs (per-target rows appended as they finish — a killed job keeps
 completed targets; rerunning skips targets already in the CSV):
-- rm/stage3/tuning_results.csv
-- rm/stage3/tuned_params.json  (target -> final hyperparameters)
+- Data/Processed/rm/stage3/tuning_results.csv
+- Data/Processed/rm/stage3/tuned_params.json  (target -> final hyperparameters)
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from sklearn.model_selection import (GridSearchCV, KFold, RepeatedKFold,
                                      cross_validate)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("stage3_tune")
 
@@ -59,10 +60,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
-    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
+    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
     tuned_params.json never mix datasets."""
-    base = PROJECT_DIR / "rm" / "stage3"
+    base = RM / "stage3"
     return base if dataset == "match_close" else base / dataset
 
 
@@ -266,13 +267,13 @@ def main() -> None:
     parser.add_argument("--dataset", default="match_close",
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
+                        default=str(RM / "stage3" / "selection.csv"))
     parser.add_argument("--out-dir", default=None,
-                        help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
+                        help="Default: Data/Processed/rm/stage3 for match_close, Data/Processed/rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     parser.add_argument("--targets", default="all",
                         help="Comma-separated subset of targets (default all).")
     parser.add_argument("--feature-dir",
-                        default=str(PROJECT_DIR / "rm" / "embedding" / ENGINE_FEATURE),
+                        default=str(RM / "embedding" / ENGINE_FEATURE),
                         help="Root of the manifestoberta feature tree "
                              "(override for smoke tests).")
     parser.add_argument("--n-jobs", type=int, default=-1)

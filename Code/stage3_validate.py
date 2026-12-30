@@ -2,7 +2,7 @@
 Stage 3, step 4 — validation module (design 2026-07-28, CLAUDE.md part 25).
 
 Three validation designs for the final engine (manifestoberta x pooled x
-fixed, per-target winner from rm/stage3/selection.csv, tuning procedure
+fixed, per-target winner from Data/Processed/rm/stage3/selection.csv, tuning procedure
 re-run inside every fit, as in stage3_final.py):
 
 (a) loco — leave-one-country-out within the labeled data: for each target
@@ -20,17 +20,17 @@ re-run inside every fit, as in stage3_final.py):
 (c) external — correlations with external expert benchmarks (V-Party,
     Global Party Survey). The hard part is party matching, which is hand
     work; this module consumes a prepared link file and only computes:
-      source_data/external/benchmark_links.csv with columns
+      Data/Processed/benchmark_links.csv with columns
         manifesto_id, target_ches, benchmark_name, benchmark_value
         [, group]  (optional free label, e.g. "ches_country"/"non_ches")
     Correlations (Pearson + Spearman) of the Stage-3 predictions
-    (rm/stage3/predictions_long.csv) with each benchmark are reported
+    (Data/Processed/rm/stage3/predictions_long.csv) with each benchmark are reported
     overall and per group. Skipped with a warning if the file is absent.
 
 Run on Argon ((a)/(b) need the feature tree; (c) only needs the exports):
   python Code/stage3_validate.py --modules loco,temporal,external
 
-Outputs under rm/stage3/validation/:
+Outputs under Data/Processed/rm/stage3/validation/:
   loco_results.csv, loco_summary.csv, temporal_results.csv,
   external_correlations.csv
 """
@@ -47,6 +47,7 @@ import pandas as pd
 
 from stage3_final import load_feature_matrix, load_target_labels
 from stage3_tune import build_gbrt_tuned, build_ridge_tuned
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("stage3_validate")
 
@@ -54,10 +55,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
-    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
+    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
     tuned_params.json never mix datasets."""
-    base = PROJECT_DIR / "rm" / "stage3"
+    base = RM / "stage3"
     return base if dataset == "match_close" else base / dataset
 
 
@@ -307,18 +308,17 @@ def main() -> None:
     parser.add_argument("--dataset", default="match_close",
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
+                        default=str(RM / "stage3" / "selection.csv"))
     parser.add_argument("--tuning-results", default=None,
                         help="Default: <stage3 dir for dataset>/tuning_results.csv")
     parser.add_argument("--feature-dir",
-                        default=str(PROJECT_DIR / "rm" / "embedding" / ENGINE_FEATURE))
+                        default=str(RM / "embedding" / ENGINE_FEATURE))
     parser.add_argument("--meta-csv", default=None,
-                        help="Default: source_data/<dataset>.csv")
+                        help="Default: Data/Processed/<dataset>.csv")
     parser.add_argument("--predictions-csv", default=None,
                         help="Default: <stage3 dir for dataset>/predictions_long.csv")
     parser.add_argument("--external-links",
-                        default=str(PROJECT_DIR / "source_data" / "external" /
-                                    "benchmark_links.csv"))
+                        default=str(PROCESSED / "benchmark_links.csv"))
     parser.add_argument("--out-dir", default=None,
                         help="Default: <stage3 dir for dataset>/validation")
     parser.add_argument("--targets", default="all")
@@ -342,7 +342,7 @@ def main() -> None:
     if args.predictions_csv is None:
         args.predictions_csv = str(s3 / "predictions_long.csv")
     if args.meta_csv is None:
-        args.meta_csv = str(PROJECT_DIR / "source_data" / f"{args.dataset}.csv")
+        args.meta_csv = str(PROCESSED / f"{args.dataset}.csv")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     if "external" in modules:

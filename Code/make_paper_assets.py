@@ -22,6 +22,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Manuscript" / "assets"
@@ -78,7 +79,7 @@ USECOLS = ["model", "feature_type", "dataset", "method", "chunking_mode",
            "group_mode", "group", "language", "target_ches", "rmse_mean",
            "eligible_for_cv"]
 print("loading merged Stage-2 grid ...")
-g = pd.read_csv(ROOT / "rm/prediction/models/model_results_all.csv",
+g = pd.read_csv(RM / "prediction/models/model_results_all.csv",
                 usecols=USECOLS, low_memory=False)
 g = g[(g.eligible_for_cv == True) & g.rmse_mean.notna()]  # noqa: E712
 for c in ("method", "chunking_mode", "group", "language"):
@@ -158,7 +159,7 @@ plt.close(fig)
 print("wrote fig_paired.pdf")
 
 # ---- Table 3: flagship (plain-CV numbers verified in Manuscript/numbers_stage2.md;
-# grouped-CV numbers merged from rm/stage3/grouped_cv_results.csv) ----------
+# grouped-CV numbers merged from Data/Processed/rm/stage3/grouped_cv_results.csv) ----------
 FLAG = [  # label, code, ridge R2 (plain), ridge RMSE (plain), dummy RMSE, n
     ("General left–right (lrgen)", "lrgen", .726, 1.173, 2.252, 924),
     ("Economic left–right (lrecon)", "lrecon", .712, 1.154, 2.163, 924),
@@ -173,7 +174,7 @@ FLAG = [  # label, code, ridge R2 (plain), ridge RMSE (plain), dummy RMSE, n
     ("Economic blurring", "lrecon_blur", .211, 1.400, 1.624, 221),
     ("GAL/TAN blurring", "galtan_blur", .081, 1.442, 1.542, 221),
 ]
-grp = pd.read_csv(ROOT / "rm/stage3/grouped_cv_results.csv")
+grp = pd.read_csv(RM / "stage3/grouped_cv_results.csv")
 grp_mb = (grp[(grp.module == "pair:finetune_grouped")
               & (grp.feature == "manifestoberta")]
           .set_index("target_ches"))
@@ -193,7 +194,7 @@ md_table(t3, ("Flagship engine (ManifestoBERTa × pooled × fixed chunking, "
          "tbl-flagship", ASSETS / "tbl_flagship.md")
 
 # ---- Leakage audit table (party-reshuffle, plain vs grouped CV) ------------
-rs = pd.read_csv(ROOT / "rm/stage3/grouped_reshuffle.csv")
+rs = pd.read_csv(RM / "stage3/grouped_reshuffle.csv")
 t_rs = (rs.groupby("cv_type").mean_skill
         .agg(**{"Mean skill": "mean", "Max skill": "max"})
         .reset_index().rename(columns={"cv_type": "CV protocol"}))
@@ -209,7 +210,7 @@ md_table(t_rs, ("Leakage audit: skill of the flagship engine on party-level "
          "tbl-audit", ASSETS / "tbl_audit.md")
 
 # ---- Figure 2: the boundary (per-target skill dot plot) --------------------
-cb = pd.read_csv(ROOT / "rm/stage3/target_codebook.csv")
+cb = pd.read_csv(RM / "stage3/target_codebook.csv")
 # Skill must come from the displayed OOF RMSE, not the tuning-CV RMSE
 # (external review 2026-12-06); flags follow the recomputed skill.
 cb["skill"] = 1 - cb.oof_rmse / cb.dummy_rmse
@@ -256,7 +257,7 @@ md_table(tb, ("All 73 CHES targets on the final per-target engine "
          "tbl-all73", ASSETS / "tbl_all73.md")
 
 # ---- Appendix D: tuning, LOCO, temporal, external --------------------------
-tu = pd.read_csv(ROOT / "rm/stage3/tuning_results.csv")
+tu = pd.read_csv(RM / "stage3/tuning_results.csv")
 t_tu = pd.DataFrame({
     "Quantity": ["Mean CV R² (CV-default baseline)", "Mean CV R² (tuned)",
                  "Median RMSE improvement", "Targets improved at α = .05",
@@ -276,7 +277,7 @@ md_table(t_tu, ("Nested-CV hyperparameter tuning vs the benchmark's "
                 "tests over the shared 25-fold record)."),
          "tbl-tuning", ASSETS / "tbl_tuning.md")
 
-ls_ = pd.read_csv(ROOT / "rm/stage3/validation/loco_summary.csv")
+ls_ = pd.read_csv(RM / "stage3/validation/loco_summary.csv")
 fl = ["lrgen", "lrecon", "galtan", "eu_position", "immigrate_policy"]
 t_lo = ls_[ls_.target_ches.isin(fl)][[
     "target_ches", "n_countries", "n_held_out_docs", "loco_rmse", "cv_rmse",
@@ -298,7 +299,7 @@ md_table(pd.concat([t_lo, summary_row], ignore_index=True),
 
 import csv
 rows = []
-with open(ROOT / "rm/stage3/validation/temporal_results.csv") as f:
+with open(RM / "stage3/validation/temporal_results.csv") as f:
     rd = csv.reader(f); header = next(rd)
     # Two layouts: the current fixed 13-column schema (header has "rmse"),
     # and the legacy ragged file (8-column header; skip rows have 8 fields,
@@ -333,7 +334,7 @@ md_table(pd.concat([t_te, med], ignore_index=True),
           "frozen model's predictions."),
          "tbl-temporal", ASSETS / "tbl_temporal.md")
 
-ex = pd.read_csv(ROOT / "rm/stage3/validation/external_correlations_oof.csv")
+ex = pd.read_csv(RM / "stage3/validation/external_correlations_oof.csv")
 label = {"ches_country": "CHES countries", "non_ches_country":
          "never-surveyed", "ches_la": "Latin America (CHES-LA)"}
 ex["Group"] = ex.group.map(label)

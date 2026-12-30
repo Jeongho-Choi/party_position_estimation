@@ -1,13 +1,13 @@
 """
 Suggest candidate CMP codes for unmatched CHES parties.
 
-Reads source_data/cmp_unmatched_ches_parties.csv (written by mk_root_data.R)
+Reads Data/Processed/cmp_unmatched_ches_parties.csv (written by mk_root_data.R)
 and, for every missing (party, election year), proposes CMP parties from the
 same country that actually have a manifesto in that year, ranked by name
 similarity. Names come from the CHES abbreviation plus the party's fuller
 names (name / name_english / name_short) in the Party Facts crosswalk.
 
-Output: source_data/cmp_match_suggestions.csv — a starting point for the hand
+Output: Data/Processed/cmp_match_suggestions.csv — a starting point for the hand
 review that feeds cmp_unmatched_fix_direct.xlsx (same-code-all-years cases) or
 the year-conditioned case_when block in mk_root_data.R section 4c
 (era-dependent code changes). Suggestions are candidates, NOT decisions.
@@ -38,9 +38,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from paths import RAW, PROCESSED  # Data/Raw, Data/Processed, Data/Processed/rm
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "source_data"
+SOURCE = PROCESSED
 
 TOP_N = 3          # candidates kept per (party, year)
 MIN_SCORE = 0.45   # below this, candidates are dropped entirely
@@ -80,7 +81,7 @@ def main() -> None:
     unmatched = pd.read_csv(SOURCE / "cmp_unmatched_ches_parties.csv")
 
     cmp = pd.read_csv(
-        SOURCE / "MPDataset_MPDS2025a.csv",
+        RAW / "MPDataset_MPDS2025a.csv",
         usecols=["countryname", "party", "partyname", "partyabbrev", "edate"],
     )
     cmp["electionyear"] = pd.to_datetime(

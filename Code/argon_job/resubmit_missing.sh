@@ -19,11 +19,11 @@
 #
 # Usage (on Argon, from the project root):
 #   export LC_ALL=en_US.UTF-8; export LANG=en_US.UTF-8
-#   bash argon_job/resubmit_missing.sh
+#   bash Code/argon_job/resubmit_missing.sh
 set -u
 
-J=argon_job/run_predict_models.job
-B=rm/prediction/split
+J=Code/argon_job/run_predict_models.job
+B=Data/Processed/rm/prediction/split
 
 FEATURES="fasttext wiki_fasttext wiki_glove aligned_fasttext alc_fasttext alc_glove xlm_roberta manifestoberta bow_country_count bow_country_relfreq bow_country_tfidf bow_language_count bow_language_relfreq bow_language_tfidf"
 BERT="xlm_roberta manifestoberta"

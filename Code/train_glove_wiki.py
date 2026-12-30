@@ -17,6 +17,7 @@ from icu import BreakIterator, Locale  # For language-aware tokenization
 import ssl
 import certifi
 import gdown
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 # SSL configuration for downloading models (fixes Mac SSL errors)
 ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
@@ -25,10 +26,10 @@ ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=ce
 # PATH CONFIGURATION
 # ================================
 ROOT = Path(__file__).resolve().parent.parent  # Project root directory
-MATCH_CLOSE_CSV = ROOT / "source_data" / "match_close.csv"  # Manifesto data (version 1)
-MATCH_AVG_CSV = ROOT / "source_data" / "match_avg.csv"  # Manifesto data (version 2)
-CHES_CSV = ROOT / "source_data" / "ches_combine.csv"  # CHES political position scores
-OUTPUT_DIR = ROOT / "rm" / "embedding" / "wiki_glove"  # Output directory for embeddings
+MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"  # Manifesto data (version 1)
+MATCH_AVG_CSV = PROCESSED / "match_avg.csv"  # Manifesto data (version 2)
+CHES_CSV = PROCESSED / "ches_combine.csv"  # CHES political position scores
+OUTPUT_DIR = RM / "embedding" / "wiki_glove"  # Output directory for embeddings
 MODEL_DIR = OUTPUT_DIR / "pre_trained_models"  # Directory for GloVe vectors
 
 # Create directories if they don't exist
@@ -472,7 +473,7 @@ def main():
                      12. Save embeddings and labels to CSV
     
     Output structure:
-        rm/embedding/wiki_glove/{dataset}/{lang}/{method}/
+        Data/Processed/rm/embedding/wiki_glove/{dataset}/{lang}/{method}/
             train_data_{target}_{lang}_{method}.x.csv
             train_data_{target}_{lang}_{method}.y.csv
             test_data_{target}_{lang}_{method}.x.csv

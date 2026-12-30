@@ -43,8 +43,8 @@
 #   into the target block.
 #
 # Outputs:
-#   - source_data/ches_stack.rds   (read by mk_root_data.R)
-#   - source_data/ches_combine.csv (read by the Python feature scripts)
+#   - Data/Processed/ches_stack.rds   (read by mk_root_data.R)
+#   - Data/Processed/ches_combine.csv (read by the Python feature scripts)
 ###############################################################################
 
 rm(list = ls())
@@ -63,7 +63,7 @@ if (!grepl("UTF-8", Sys.getlocale("LC_CTYPE"))) {
 library(pacman)
 p_load(tidyverse, here, rio, lubridate)
 
-CHES_DIR <- here("source_data", "ches")
+CHES_DIR <- here("Data", "Raw", "ches")
 TREND_FILE <- file.path(CHES_DIR, "1999_2024_CHES_EU.csv")
 
 # ALL wave files are listed and ALL are processed (comprehensive-first: no
@@ -253,7 +253,7 @@ if (nrow(unmapped) > 0) {
 # unmatched supplement rows. To upgrade CMP versions, swap the CSV here and
 # in mk_root_data.R together.
 cmp_raw <- import(
-  here("source_data", "MPDataset_MPDS2025a.csv")
+  here("Data", "Raw", "MPDataset_MPDS2025a.csv")
 ) %>%
   rename(edate_raw = edate) %>%
   mutate(
@@ -537,7 +537,7 @@ ches_stack <- ches_stack %>%
   mutate(across(where(is.character),
                 ~iconv(.x, from = "", to = "UTF-8", sub = "")))
 
-saveRDS(ches_stack, here("source_data", "ches_stack.rds"))
-write.csv(ches_stack, here("source_data", "ches_combine.csv"),
+saveRDS(ches_stack, here("Data", "Processed", "ches_stack.rds"))
+write.csv(ches_stack, here("Data", "Processed", "ches_combine.csv"),
           row.names = FALSE, fileEncoding = "UTF-8")
-message("Saved source_data/ches_stack.rds and source_data/ches_combine.csv")
+message("Saved Data/Processed/ches_stack.rds and Data/Processed/ches_combine.csv")

@@ -1,8 +1,8 @@
-"""Merge the split Stage-2 runs (rm/prediction/split/*/) into the final
+"""Merge the split Stage-2 runs (Data/Processed/rm/prediction/split/*/) into the final
 contract files:
 
-    rm/prediction/models/model_results_all.csv
-    rm/prediction/models/model_feature_method_summary.csv
+    Data/Processed/rm/prediction/models/model_results_all.csv
+    Data/Processed/rm/prediction/models/model_feature_method_summary.csv
 
 Each split job covers a DISJOINT (model x feature_type) cell, so both the
 per-candidate results and the grouped summaries can be concatenated directly.
@@ -16,10 +16,11 @@ Usage (on Argon, from the project root, after ALL split jobs finish):
 from pathlib import Path
 
 import pandas as pd
+from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 ROOT = Path(__file__).resolve().parent.parent
-SPLIT_DIR = ROOT / "rm" / "prediction" / "split"
-OUT_DIR = ROOT / "rm" / "prediction" / "models"
+SPLIT_DIR = RM / "prediction" / "split"
+OUT_DIR = RM / "prediction" / "models"
 
 
 def main() -> None:

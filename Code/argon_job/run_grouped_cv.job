@@ -14,11 +14,11 @@
 # with MODULES=pooled to add the xnli contrasts.
 #
 # Overrides ('+' translates to ',' below, qsub -v comma bug):
-#   qsub -v MODULES=pooled+percell+reshuffle,TARGETS=all argon_job/run_grouped_cv.job
+#   qsub -v MODULES=pooled+percell+reshuffle,TARGETS=all Code/argon_job/run_grouped_cv.job
 # Grouped OOF predictions (LLM-arm baseline), all 73 targets:
-#   qsub -v MODULES=oof argon_job/run_grouped_cv.job
+#   qsub -v MODULES=oof Code/argon_job/run_grouped_cv.job
 # Same on masked-text embeddings (comparative contamination probe):
-#   qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked,OOF_TARGETS=lrgen+lrecon argon_job/run_grouped_cv.job
+#   qsub -v MODULES=oof,OOF_FEATURE=manifestoberta_masked,OOF_TARGETS=lrgen+lrecon Code/argon_job/run_grouped_cv.job
 
 export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8

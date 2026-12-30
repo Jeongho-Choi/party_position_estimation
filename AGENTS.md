@@ -45,7 +45,7 @@ Core objective:
    - `Code/mk_ches_stack.R` (build CHES source: 1999-2024 trend + row-level wave supplement)
    - `Code/mk_root_data.R`
    - `Code/mk_quasi_sentences.R`
-2. Stage 1 — feature generation (Python; each script writes to `rm/`)
+2. Stage 1 — feature generation (Python; each script writes to `Data/Processed/rm/`)
    - `Code/bow_representation.py`
    - `Code/train_fasttext.py`
    - `Code/train_fasttext_wiki.py`
@@ -348,17 +348,17 @@ python Code/predict_models.py
 - Jobs cd to `${PPE_ROOT:-$HOME/party_position_estimation}`; override with
   `qsub -v PPE_ROOT=/path ...` if the cluster clone lives elsewhere.
 - CPU:
-  - `qsub argon_job/run_bow.job`
-  - `qsub argon_job/run_fasttext.job`
-  - `qsub argon_job/run_fasttext_wiki.job`
-  - `qsub argon_job/run_glove_wiki.job`
-  - `qsub argon_job/run_aligned_fasttext.job`
-  - `qsub argon_job/run_alc_fasttext_wiki.job`
-  - `qsub argon_job/run_alc_glove_wiki.job`
-  - `qsub argon_job/run_predict_models.job`
+  - `qsub Code/argon_job/run_bow.job`
+  - `qsub Code/argon_job/run_fasttext.job`
+  - `qsub Code/argon_job/run_fasttext_wiki.job`
+  - `qsub Code/argon_job/run_glove_wiki.job`
+  - `qsub Code/argon_job/run_aligned_fasttext.job`
+  - `qsub Code/argon_job/run_alc_fasttext_wiki.job`
+  - `qsub Code/argon_job/run_alc_glove_wiki.job`
+  - `qsub Code/argon_job/run_predict_models.job`
 - GPU:
-  - `qsub argon_job/run_xlm_roberta.job`
-  - `qsub argon_job/run_manifestoberta.job`
+  - `qsub Code/argon_job/run_xlm_roberta.job`
+  - `qsub Code/argon_job/run_manifestoberta.job`
 
 
 ## 9) Environment and Dependencies
@@ -399,14 +399,14 @@ python Code/predict_models.py
   Norwegian manifestos (2009/2013/2017).
 
 ### Missing-link recovery workflow
-- `mk_root_data.R` exports `source_data/cmp_unmatched_ches_parties.csv`
+- `mk_root_data.R` exports `Data/Processed/cmp_unmatched_ches_parties.csv`
   (CHES parties with no CMP link, or whose link never matches a manifesto year).
-- Hand-verified recoveries go into `source_data/cmp_unmatched_fix_direct.xlsx`
+- Hand-verified recoveries go into `Data/Raw/cmp_unmatched_fix_direct.xlsx`
   (columns: `ches_party_id`, `connected_cmp_id`); applied automatically when present.
 - Mirrors the ESS-side workflow in `Research_Project/Common_data`
   (`ches_umatched_fix_*.xlsx` + BUILD_LOG pattern).
 - Crosswalk source of truth: `Common_data/code/party_link.R` →
-  `Common_data/output/master_party_link.rds`; copy into `source_data/` to refresh.
+  `Common_data/output/master_party_link.rds`; copy into `Data/` to refresh.
 
 ### ALC availability
 - ALC vectors available for 29 languages in this project.
@@ -416,50 +416,55 @@ python Code/predict_models.py
 ## 11) Directory Layout (Quick Reference)
 
 ```text
-Solo_party_position_estimation/      (local; Argon copy: ~/party_position_estimation)
-├── Code/              # all R/Python scripts + llm_prompts/ (Code/Archive = retired scripts)
-├── argon_job/         # SGE job files (run from project root: python Code/...)
-├── source_data/       # inputs + Stage-0 outputs, gitignored
-├── rm/                # generated features/predictions, gitignored
+Solo_party_position_estimation/      (Argon copy: ~/party_position_estimation, same layout)
+├── Code/              # all R/Python scripts; Code/paths.py defines every data folder
+│   ├── argon_job/     # SGE job files (run from project root: qsub Code/argon_job/...)
+│   ├── llm_prompts/
+│   └── Archive/       # retired scripts
+├── Data/              # gitignored
+│   ├── Raw/           # original inputs, never modified (see below)
+│   ├── Processed/     # files the pipeline builds
+│   │   └── rm/        # features, predictions, Stage-3 outputs, API caches
+│   └── Archive/       # retired snapshots (e.g. Data_set_rm_2025-08, unused by code)
 ├── Manuscript/        # draft_v1.qmd, companion, assets/, lit/, references.bib
-├── Data/Archive/      # retired data snapshots (e.g. Data_set_rm_2025-08, unused by code)
-├── Presentation/  Submission/  Legacy/   # ResearchBridge template folders
+├── Presentation/  Submission/  Legacy/   # standard project folders
+├── README.md          # project guide (folder rules + pipeline quick start)
 ├── requirements.txt
 └── AGENTS.md           # CLAUDE.md and AGENTS.md are mirrors; edit both
 ```
 
-Folder names are case-sensitive on Argon (Linux): the code folder is `Code/`
-(renamed from `code/`, 2026-12-30) and the paper folder is `Manuscript/`
-(renamed from `paper/`). After a rename, rsync and delete the old folder on
-Argon so jobs don't run stale copies.
+Paths: never hard-code `Data/...` in a script; import `RAW`, `PROCESSED`,
+`RM` from `Code/paths.py` (R scripts use `here("Data", "Raw"|"Processed", ...)`).
+Folder names are case-sensitive on Argon (Linux). After any rename, rsync
+and delete the old folder on Argon so jobs don't run stale copies.
 
-### source_data/ contents (as of 2026-07)
+### Data/ contents (layout as of 2026-12-30)
 
-Raw inputs:
+`Data/Raw/` (original inputs; `external/` = benchmark downloads for `build_benchmark_links.py`):
 - `MPDataset_MPDS2025a.csv` — CMP manifesto dataset
 - `ches/` — raw CHES files (1999-2024 trend + wave CSVs), input to `mk_ches_stack.R`
 - `manifesto_apikey.txt` — Manifesto API key (never commit)
 - `master_party_link.rds` — PartyFacts crosswalk (built in `Research_Project/Common_data` by `party_link.R`; copy here to refresh)
 
-Pipeline outputs (regenerable):
+`Data/Processed/` (regenerable pipeline outputs; also `benchmark_links.csv`):
 - `ches_stack.rds` + `ches_combine.csv` — CHES source, from `mk_ches_stack.R`
 - `match_close.csv`, `match_avg.csv`, `root_datasets.rds` — root data, from `mk_root_data.R`
 - `quasi_sentences.csv`, `quasi_sentences_summary.csv` — from `mk_quasi_sentences.R`
 
-Link-review workflow:
+Link-review workflow (`cmp_unmatched_fix_direct.csv` is in `Data/Raw/` because it is hand-edited; the other two are in `Data/Processed/`):
 - `cmp_unmatched_ches_parties.csv` — unmatched CHES parties (auto-exported by `mk_root_data.R`; read-only)
 - `cmp_match_suggestions.csv` — ranked CMP-code candidates (from `suggest_cmp_matches.py`; read-only)
 - `cmp_unmatched_fix_direct.csv` — THE hand-edited file: approved links, optional `year_from`/`year_to` for code changes
 
 (2026-07-11 cleanup: legacy `old/` folders, the retired `Combined_CHES_EU.rds`,
-the cloned `fastText/` source repo, and all stale local `rm/` features + local
-pretrained model binaries were deleted. Only the two `rm/cached_manifesto*`
+the cloned `fastText/` source repo, and all stale local `Data/Processed/rm/` features + local
+pretrained model binaries were deleted. Only the two `Data/Processed/rm/cached_manifesto*`
 API caches were kept; features regenerate on Argon.)
 
 
 ## 12) Security and Hygiene
 
-- Do not commit/expose `source_data/manifesto_apikey.txt`
+- Do not commit/expose `Data/Raw/manifesto_apikey.txt`
 - Large data artifacts (`.csv`, `.rds`, `.bin`, `.npz`) are gitignored
 
 
@@ -1366,3 +1371,19 @@ STAGE-3 DESIGN (to implement):
   glove_wiki). Unused imports/constants removed across Code/.
 - Kept on purpose: `L2_NORMALIZE` flag, `load_model(cache=...)` param (goes
   with the shared-module refactor), `legacy_markers` in predict_models.py.
+
+### 2026-12-30 (Claude, part 31) — standard project layout
+- Folder layout now matches the other Working Paper projects (see README):
+  `source_data/` -> `Data/Raw/` (original inputs) + `Data/Processed/` (built
+  files; `external/benchmark_links.csv` -> `Data/Processed/`,
+  `external/raw/*` -> `Data/Raw/external/`); `rm/` -> `Data/Processed/rm/`;
+  `argon_job/` -> `Code/argon_job/`. `.gitignore` now ignores `/Data/`.
+- New `Code/paths.py` (`RAW`, `PROCESSED`, `RM`; honours `PPE_ROOT`); every
+  Python script imports from it. R scripts use `here("Data", ...)`.
+- Verified after the move: `make_paper_assets.py` regenerates all tables
+  byte-identical (figures identical apart from the embedded timestamp);
+  `stage3_select.py` reproduces `selection.csv` exactly; all CLIs start;
+  R scripts parse; every referenced input exists (except the optional
+  `cmp_unmatched_fix_direct.xlsx`).
+- Argon: rsync `Code/`, then `bash Code/argon_job/migrate_layout_2026-12.sh`
+  (same moves; removes old `code/` + `argon_job/`; safe to re-run).

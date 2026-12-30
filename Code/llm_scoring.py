@@ -24,9 +24,9 @@ Modes:
   export-jsonl  write prompts as JSONL (input for the Argon Llama runner and
                 for the OpenAI batch upload)
   submit        submit an Anthropic Message Batch (50% discount); saves batch
-                id to rm/llm/batches.json
+                id to Data/Processed/rm/llm/batches.json
   fetch         retrieve a finished Anthropic batch, parse JSON scores ->
-                rm/llm/scores_{model_tag}_{variant}{_masked}.csv
+                Data/Processed/rm/llm/scores_{model_tag}_{variant}{_masked}.csv
 
 Determinism note: the current Claude API no longer accepts sampling
 parameters (temperature et al. return 400); reproducibility is addressed by
@@ -45,12 +45,13 @@ from typing import Dict, List, Optional
 
 import numpy as np
 import pandas as pd
+from paths import RAW, PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("llm_scoring")
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 PROMPT_DIR = PROJECT_DIR / "Code" / "llm_prompts"
-OUT_DIR = PROJECT_DIR / "rm" / "llm"
+OUT_DIR = RM / "llm"
 
 TARGETS = json.loads((PROMPT_DIR / "targets.json").read_text())
 TARGET_KEYS = list(TARGETS)  # 7: flagship 5 + eu_dissent + lrecon_blur
@@ -76,7 +77,7 @@ EST_OUTPUT_TOKENS = 200  # one small JSON object per doc
 def load_docs(dataset: str = "match_close") -> pd.DataFrame:
     cols = ["manifesto_id", "countryname", "electionyear", "party",
             "id_ches", "language_norm", "text"] + TARGET_KEYS
-    df = pd.read_csv(PROJECT_DIR / "source_data" / f"{dataset}.csv",
+    df = pd.read_csv(PROCESSED / f"{dataset}.csv",
                      usecols=lambda c: c in cols, low_memory=False)
     labeled = df[df.lrgen.notna() & df.text.notna()].copy()
     logger.info("labeled docs with text: %d", len(labeled))
@@ -86,7 +87,7 @@ def load_docs(dataset: str = "match_close") -> pd.DataFrame:
 def load_party_names() -> Dict[str, List[str]]:
     """country -> party name/abbrev variants (for masking), from the CMP
     dataset so every party that could be named in a manifesto is covered."""
-    mp = pd.read_csv(PROJECT_DIR / "source_data" / "MPDataset_MPDS2025a.csv",
+    mp = pd.read_csv(RAW / "MPDataset_MPDS2025a.csv",
                      usecols=["countryname", "partyname", "partyabbrev"],
                      low_memory=False)
     out: Dict[str, List[str]] = {}

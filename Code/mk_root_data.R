@@ -104,7 +104,7 @@ parse_optional_numeric <- function(x, label) {
   force_refresh <- FALSE #If want to update, please set it as True (#Last update: Jul 11, 2026)
   
   #Party_manifesto
-  manifesto_data<-import(here("source_data", "MPDataset_MPDS2025a.csv"))
+  manifesto_data<-import(here("Data", "Raw", "MPDataset_MPDS2025a.csv"))
   manifesto_data<-manifesto_data %>% mutate(id = paste0(party, "_", date))
   manifesto_data<-manifesto_data %>% rename(edate_raw = edate) %>%
     mutate(edate=lubridate::dmy(edate_raw),
@@ -137,12 +137,12 @@ parse_optional_numeric <- function(x, label) {
     slice(1) %>%
     ungroup()
     
-  mp_setapikey(here("source_data", "manifesto_apikey.txt"))
+  mp_setapikey(here("Data", "Raw", "manifesto_apikey.txt"))
   # Cache is keyed to the CMP dataset version so a future MPDataset upgrade
   # cannot silently reuse text fetched under the old version (external review
   # 2026-07-11). Must match the CSV read above.
   CMP_VERSION <- "MPDS2025a"
-  cache_dir <- here("rm", "cached_manifesto", CMP_VERSION) # cached corpora by country
+  cache_dir <- here("Data", "Processed", "rm", "cached_manifesto", CMP_VERSION) # cached corpora by country
   dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE) # create cache dir once if missing
     
   countries <- unique(manifesto_data$countryname)
@@ -249,14 +249,14 @@ parse_optional_numeric <- function(x, label) {
   # supplement (every (party, wave) evaluation missing from the trend — the
   # dropped countries TR/NO/CH/IS, dropped parties, and the 2017 flash wave).
   # Re-run mk_ches_stack.R first if CHES files change.
-  ches_combine <- readRDS(here("source_data", "ches_stack.rds"))
+  ches_combine <- readRDS(here("Data", "Processed", "ches_stack.rds"))
 
   # Load master party linking table (maps CHES ↔ CMP ↔ ParlGov ↔ Partyfacts IDs)
   # from the PROJECT copy. Source of truth: Common_data/code/party_link.R →
   # Common_data/output/master_party_link.rds; to refresh, copy that file into
-  # source_data/ (verified identical on 2026-07-12). Keeping the read inside
+  # Data/ (verified identical on 2026-07-12). Keeping the read inside
   # the project makes the pipeline portable.
-  link <- readRDS(here("source_data", "master_party_link.rds"))
+  link <- readRDS(here("Data", "Raw", "master_party_link.rds"))
 
   # Country names must match between CHES and Manifesto (the concordance guard
   # and the unmatched-party report both compare them as strings). Enforced,
@@ -322,7 +322,7 @@ parse_optional_numeric <- function(x, label) {
   # --- CMP coverage supplement (manually verified, optional) -----------------
   # Mirrors the ESS-side workflow (Common_data/code/ESS + ches_umatched_fix_*).
   # APPROVAL WORKFLOW for cmp_match_suggestions.csv candidates: add one row per
-  # verified link to source_data/cmp_unmatched_fix_direct.xlsx (or .csv) and
+  # verified link to Data/Raw/cmp_unmatched_fix_direct.xlsx (or .csv) and
   # re-run this script. Columns:
   #   ches_party_id     CHES party id (id_ches)
   #   connected_cmp_id  verified CMP party code
@@ -343,8 +343,8 @@ parse_optional_numeric <- function(x, label) {
   # Rows with connected_cmp_id = NA stay unlinked on purpose.
   # Candidates for review are exported below to cmp_unmatched_ches_parties.csv;
   # ranked name-match suggestions come from Code/suggest_cmp_matches.py.
-  cmp_fix_xlsx <- here("source_data", "cmp_unmatched_fix_direct.xlsx")
-  cmp_fix_csv  <- here("source_data", "cmp_unmatched_fix_direct.csv")
+  cmp_fix_xlsx <- here("Data", "Raw", "cmp_unmatched_fix_direct.xlsx")
+  cmp_fix_csv  <- here("Data", "Raw", "cmp_unmatched_fix_direct.csv")
   if (file.exists(cmp_fix_xlsx) && file.exists(cmp_fix_csv)) {
     stop("Both cmp_unmatched_fix_direct.xlsx and .csv exist — delete one; ",
          "a stale xlsx would silently shadow the maintained csv.")
@@ -797,10 +797,10 @@ parse_optional_numeric <- function(x, label) {
     ches_year_mismatch
   )
   write.csv(cmp_unmatched_report,
-            here("source_data", "cmp_unmatched_ches_parties.csv"),
+            here("Data", "Processed", "cmp_unmatched_ches_parties.csv"),
             row.names = FALSE, fileEncoding = "UTF-8")
   message(sprintf(
-    "Unmatched CHES parties exported: %d no_cmp_link, %d link_removed_manual, %d year_mismatch -> source_data/cmp_unmatched_ches_parties.csv",
+    "Unmatched CHES parties exported: %d no_cmp_link, %d link_removed_manual, %d year_mismatch -> Data/Processed/cmp_unmatched_ches_parties.csv",
     nrow(ches_unlinked), nrow(ches_link_removed), nrow(ches_year_mismatch)))
 
   # Ensure UTF-8 encoding for Python compatibility (belt-and-braces: text was
@@ -822,7 +822,7 @@ parse_optional_numeric <- function(x, label) {
     match_close = match_close,
     match_avg = match_avg
   )
-  saveRDS(root_data_all_list, here("source_data", "root_datasets.rds"))
+  saveRDS(root_data_all_list, here("Data", "Processed", "root_datasets.rds"))
   
   # Language inventory: 42 language labels + NA; all mapped to ISO codes except
   # bosnian-cyrillic (1 doc) and montenegrin (43 docs) — both unlabeled
@@ -830,10 +830,10 @@ parse_optional_numeric <- function(x, label) {
   # unmapped-language diagnostic in section 2 prints the live list each run.
   #For python
   write.csv(match_close,
-            here("source_data", "match_close.csv"),
+            here("Data", "Processed", "match_close.csv"),
             row.names = FALSE,
             fileEncoding = "UTF-8")
   write.csv(match_avg,
-            here("source_data", "match_avg.csv"),
+            here("Data", "Processed", "match_avg.csv"),
             row.names = FALSE,
             fileEncoding = "UTF-8")

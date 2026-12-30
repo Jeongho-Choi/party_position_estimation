@@ -17,10 +17,10 @@ fold differences inflated by 1/n_folds + n_test/n_train = 1/25 + 1/4 for
 5-fold x 5-repeat CV), one-sided, alpha = 0.05. This is the same correction
 used in the Stage-2 analysis.
 
-Inputs:  rm/prediction/models/model_results_all.csv (merged Stage-2 grid)
-Outputs: rm/stage3/selection.csv       — one row per target: chosen
+Inputs:  Data/Processed/rm/prediction/models/model_results_all.csv (merged Stage-2 grid)
+Outputs: Data/Processed/rm/stage3/selection.csv       — one row per target: chosen
          (model, pooling), test statistics vs the default, CV metrics
-         rm/stage3/selection_summary.txt — human-readable recap
+         Data/Processed/rm/stage3/selection_summary.txt — human-readable recap
 
 Local script (no Argon needed): everything comes from the Stage-2 CSV.
 """
@@ -33,10 +33,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats as scistats
+from paths import RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-RESULTS_CSV = PROJECT_DIR / "rm" / "prediction" / "models" / "model_results_all.csv"
-OUT_DIR = PROJECT_DIR / "rm" / "stage3"
+RESULTS_CSV = RM / "prediction" / "models" / "model_results_all.csv"
+OUT_DIR = RM / "stage3"
 
 ENGINE = {
     "feature_type": "manifestoberta",

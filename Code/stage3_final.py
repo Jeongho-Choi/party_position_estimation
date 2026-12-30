@@ -3,8 +3,8 @@ Stage 3, step 5 — final refit, prediction export, OOF, conformal intervals.
 
 Design (2026-07-28, CLAUDE.md part 25, item 5): for each of the 73 CHES
 targets, using the engine manifestoberta x pooled x fixed (match_close) and
-the per-target winner from rm/stage3/selection.csv with the tuned
-hyperparameters from rm/stage3/tuned_params.json:
+the per-target winner from Data/Processed/rm/stage3/selection.csv with the tuned
+hyperparameters from Data/Processed/rm/stage3/tuned_params.json:
 
 1. OOF predictions for the labeled documents: RepeatedKFold(5 x 5, rs=42);
    each repeat yields one out-of-fold prediction per labeled doc; the export
@@ -25,11 +25,11 @@ matrix is loaded ONCE per pooling from a reference target's train+test
 files and per-target work only reads the small y files.
 
 Inputs (run on Argon after run_stage3_tune.job and the feature addendum):
-- rm/stage3/selection.csv, rm/stage3/tuned_params.json
-- rm/embedding/manifestoberta/{dataset}/fixed/{lang}/{pooling}/*
-- source_data/match_close.csv (metadata: party, country, electionyear)
+- Data/Processed/rm/stage3/selection.csv, Data/Processed/rm/stage3/tuned_params.json
+- Data/Processed/rm/embedding/manifestoberta/{dataset}/fixed/{lang}/{pooling}/*
+- Data/Processed/match_close.csv (metadata: party, country, electionyear)
 
-Outputs (rm/stage3/):
+Outputs (Data/Processed/rm/stage3/):
 - predictions_wide.csv   one row per document with features: metadata +
                          one prediction column per target
 - predictions_long.csv   doc x target: prediction, interval, y_true, oof
@@ -62,6 +62,7 @@ from sklearn.preprocessing import StandardScaler
 # mis-estimates the procedure's error (caught in the synthetic smoke test:
 # gbrt OOF RMSE 2x its nested-CV estimate). Reuse the tuning constructs.
 from stage3_tune import build_gbrt_tuned, build_ridge_tuned
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 logger = logging.getLogger("stage3_final")
 
@@ -69,10 +70,10 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def stage3_dir(dataset: str) -> Path:
-    """Default Stage-3 output dir. match_close keeps the historical rm/stage3;
-    other datasets get rm/stage3/<dataset> so resume keys (target only) and
+    """Default Stage-3 output dir. match_close keeps the historical Data/Processed/rm/stage3;
+    other datasets get Data/Processed/rm/stage3/<dataset> so resume keys (target only) and
     tuned_params.json never mix datasets."""
-    base = PROJECT_DIR / "rm" / "stage3"
+    base = RM / "stage3"
     return base if dataset == "match_close" else base / dataset
 
 
@@ -282,17 +283,17 @@ def main() -> None:
     parser.add_argument("--dataset", default="match_close",
                         choices=["match_close", "match_avg"])
     parser.add_argument("--selection-csv",
-                        default=str(PROJECT_DIR / "rm" / "stage3" / "selection.csv"))
+                        default=str(RM / "stage3" / "selection.csv"))
     parser.add_argument("--tuned-params", default=None,
                         help="Default: <stage3 dir for dataset>/tuned_params.json")
     parser.add_argument("--tuning-results", default=None,
                         help="Default: <stage3 dir for dataset>/tuning_results.csv")
     parser.add_argument("--feature-dir",
-                        default=str(PROJECT_DIR / "rm" / "embedding" / ENGINE_FEATURE))
+                        default=str(RM / "embedding" / ENGINE_FEATURE))
     parser.add_argument("--meta-csv", default=None,
-                        help="Default: source_data/<dataset>.csv")
+                        help="Default: Data/Processed/<dataset>.csv")
     parser.add_argument("--out-dir", default=None,
-                        help="Default: rm/stage3 for match_close, rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
+                        help="Default: Data/Processed/rm/stage3 for match_close, Data/Processed/rm/stage3/<dataset> otherwise (keeps resume files per dataset).")
     parser.add_argument("--targets", default="all")
     parser.add_argument("--n-jobs", type=int, default=-1)
     parser.add_argument("--conformal-alpha", type=float, default=0.10)
@@ -303,7 +304,7 @@ def main() -> None:
                         format="%(asctime)s %(levelname)s %(message)s")
 
     if args.meta_csv is None:
-        args.meta_csv = str(PROJECT_DIR / "source_data" / f"{args.dataset}.csv")
+        args.meta_csv = str(PROCESSED / f"{args.dataset}.csv")
     if args.tuned_params is None:
         args.tuned_params = str(stage3_dir(args.dataset) / "tuned_params.json")
     if args.tuning_results is None:

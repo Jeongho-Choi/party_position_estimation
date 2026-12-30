@@ -11,8 +11,7 @@ __pycache__/
 *.pyc
 
 # Data and generated outputs (regenerable; too large for git)
-/source_data/
-/rm/
+/Data/
 *.csv
 *.rds
 *.zip

@@ -14,7 +14,7 @@
 #   a possible later upgrade).
 #
 # Output structure mirrors the other embedding scripts:
-#   rm/embedding/aligned_fasttext/{dataset}/{lang}/{method}/
+#   Data/Processed/rm/embedding/aligned_fasttext/{dataset}/{lang}/{method}/
 #       train_data_{target}_{lang}_{method}.x.csv / .y.csv
 #       test_data_{target}_{lang}_{method}.x.csv / .y.csv
 
@@ -33,15 +33,16 @@ from collections import Counter
 from sklearn.feature_extraction.text import CountVectorizer, TfidfTransformer
 
 from icu import BreakIterator, Locale
+from paths import PROCESSED, RM  # Data/Raw, Data/Processed, Data/Processed/rm
 
 # ================================
 # PATH CONFIGURATION
 # ================================
 ROOT = Path(__file__).resolve().parent.parent
-MATCH_CLOSE_CSV = ROOT / "source_data" / "match_close.csv"
-MATCH_AVG_CSV = ROOT / "source_data" / "match_avg.csv"
-CHES_CSV = ROOT / "source_data" / "ches_combine.csv"
-OUTPUT_DIR = ROOT / "rm" / "embedding" / "aligned_fasttext"
+MATCH_CLOSE_CSV = PROCESSED / "match_close.csv"
+MATCH_AVG_CSV = PROCESSED / "match_avg.csv"
+CHES_CSV = PROCESSED / "ches_combine.csv"
+OUTPUT_DIR = RM / "embedding" / "aligned_fasttext"
 MODEL_DIR = OUTPUT_DIR / "pre_trained_models"
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
